@@ -1,0 +1,651 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>蝴蝶效应·荒诞人生模拟器 v2.0 — 量子因果树观测台</title>
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+  <!-- Atmospheric Observatory Backdrop -->
+  <div class="stage-bg" aria-hidden="true">
+    <div class="bg-orb bg-orb-cyan"></div>
+    <div class="bg-orb bg-orb-violet"></div>
+    <div class="bg-orb bg-orb-gold"></div>
+    <svg class="bg-orbit" viewBox="0 0 1200 800" preserveAspectRatio="xMidYMid slice">
+      <ellipse cx="600" cy="400" rx="520" ry="260" fill="none" stroke="rgba(34,211,238,0.08)" stroke-width="1" stroke-dasharray="6 10" />
+      <ellipse cx="600" cy="400" rx="390" ry="340" transform="rotate(-18 600 400)" fill="none" stroke="rgba(168,85,247,0.07)" stroke-width="1" />
+      <ellipse cx="600" cy="400" rx="640" ry="180" transform="rotate(14 600 400)" fill="none" stroke="rgba(251,191,36,0.05)" stroke-width="1" />
+    </svg>
+    <div class="bg-grid-floor"></div>
+  </div>
+
+  <!-- Top HUD Bar -->
+  <header class="hud-bar">
+    <div class="hud-brand">
+      <div class="brand-emblem" aria-hidden="true">
+        <svg viewBox="0 0 40 40" fill="none">
+          <defs>
+            <linearGradient id="bfGradL" x1="4" y1="6" x2="20" y2="34">
+              <stop offset="0%" stop-color="#22d3ee" />
+              <stop offset="100%" stop-color="#6366f1" />
+            </linearGradient>
+            <linearGradient id="bfGradR" x1="20" y1="6" x2="36" y2="34">
+              <stop offset="0%" stop-color="#fde047" />
+              <stop offset="100%" stop-color="#a855f7" />
+            </linearGradient>
+          </defs>
+          <path d="M20 19C16 9 6 5 4 12c-1.5 5 5 9 12 9-5 2-9 7-6 12 2.5 4 8.5 1 10-7Z" fill="url(#bfGradL)" fill-opacity="0.72" stroke="#67e8f9" stroke-width="1.2" />
+          <path d="M20 19c4-10 14-14 16-7 1.5 5-5 9-12 9 5 2 9 7 6 12-2.5 4-8.5 1-10-7Z" fill="url(#bfGradR)" fill-opacity="0.72" stroke="#fde68a" stroke-width="1.2" />
+          <line x1="20" y1="9" x2="20" y2="31" stroke="#f8fafc" stroke-width="2" stroke-linecap="round" />
+          <circle cx="20" cy="8" r="1.8" fill="#fef08a" />
+          <circle cx="11" cy="14" r="1.2" fill="#e0f2fe" />
+          <circle cx="29" cy="14" r="1.2" fill="#fef9c3" />
+        </svg>
+      </div>
+      <div class="brand-meta">
+        <div class="brand-title-row">
+          <span class="brand-title">蝴蝶效应·荒诞人生模拟器</span>
+          <span class="brand-ver">v2.0</span>
+        </div>
+        <span class="brand-sub">QUANTUM BUTTERFLY CAUSAL OBSERVATORY</span>
+      </div>
+      <div class="hud-branch-pill" id="hudBranchPill" title="当前所在世界线与累计节点">
+        <span class="pulse-dot" aria-hidden="true"></span>
+        <span id="hudBranchText">世界线 α · 筹备中</span>
+      </div>
+    </div>
+
+    <div class="hud-controls">
+      <div class="control-group" title="选择跑团主持人 DM 风格">
+        <span class="cg-label">DM</span>
+        <select id="narratorSelect" class="hud-select" aria-label="选择主持人人设"></select>
+      </div>
+
+      <div class="mode-switch" role="tablist" aria-label="运行模式">
+        <button type="button" class="mode-btn active" role="tab" aria-selected="true" data-mode="offline">本地引擎</button>
+        <button type="button" class="mode-btn" role="tab" aria-selected="false" data-mode="bridge">Edge 免 Key</button>
+        <button type="button" class="mode-btn" role="tab" aria-selected="false" data-mode="api">API 极速</button>
+      </div>
+
+      <button type="button" class="hud-btn" id="btnOpenApi" title="配置自定义 API Key（仅存本机浏览器）">
+        <svg class="btn-ico" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="10" cy="10" r="2.8"/><path d="M10 2.5v2m0 11v2M2.5 10h2m11 0h2m-2.7-5.3-1.4 1.4M6.1 13.9l-1.4 1.4m0-10.6 1.4 1.4m7.8 7.8 1.4 1.4" stroke-linecap="round"/></svg>
+        <span>API</span>
+      </button>
+
+      <button type="button" class="hud-btn" id="btnSoundToggle" aria-pressed="true" title="开启或静音合成音效">
+        <svg class="btn-ico" id="icoSoundOn" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 8H2v4h2l4 3V5L4 8Z" stroke-linejoin="round"/><path d="M12.5 7.2a4 4 0 0 1 0 5.6m2.5-8.1a7.5 7.5 0 0 1 0 10.6" stroke-linecap="round"/></svg>
+        <svg class="btn-ico hidden" id="icoSoundOff" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 8H2v4h2l4 3V5L4 8Z" stroke-linejoin="round"/><path d="m13 8 4 4m0-4-4 4" stroke-linecap="round"/></svg>
+        <span id="soundLabel">音效</span>
+      </button>
+
+      <button type="button" class="hud-btn" id="btnOpenArchives" title="打开世界线档案馆">
+        <svg class="btn-ico" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 4a2 2 0 0 1 2-2h10v14H6a2 2 0 0 0-2 2V4Z"/><path d="M4 16h12"/></svg>
+        <span>档案</span>
+        <span class="badge-count" id="archiveCount">0</span>
+      </button>
+
+      <button type="button" class="hud-btn hud-btn-gold" id="btnOpenPoster" title="生成包含真实因果树的 1080×1400 PNG 海报">
+        <svg class="btn-ico" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="2.8" y="3.5" width="14.4" height="13" rx="2"/><circle cx="7.4" cy="8.2" r="1.4"/><path d="m4 14.2 3.8-3 2.8 2.3 3-3.2 2.5 3.9" stroke-linejoin="round"/></svg>
+        <span>因果海报</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Inline Error / Status Banner -->
+  <div id="alertBanner" class="alert-banner hidden" role="alert">
+    <span id="alertText"></span>
+    <button type="button" class="alert-close" id="btnAlertClose" aria-label="关闭提示">✕</button>
+  </div>
+
+  <!-- Top-Center Toast Stack -->
+  <div id="toastStack" class="toast-stack" aria-live="polite"></div>
+
+  <!-- Main 3-Column Observatory Dashboard -->
+  <main class="dashboard">
+    <!-- Left Column: Scenario, Talents, Worldline Gauges, Badges -->
+    <aside class="panel panel-left hud-card">
+      <div class="panel-head">
+        <div class="panel-title-wrap">
+          <svg class="sec-ico cyan" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="3" y="3" width="14" height="14" rx="2.5"/><path d="M7 7.5h6M7 10.5h6M7 13.5h3.5" stroke-linecap="round"/></svg>
+          <h2>观测档案</h2>
+        </div>
+        <button type="button" class="text-action-btn" id="btnResetGame" title="返回抽卡阶段重开新局">换剧本 / 重开</button>
+      </div>
+
+      <!-- Current Scenario Summary -->
+      <div class="scenario-card">
+        <div class="scenario-card-top">
+          <span class="mini-tag" id="sideScenarioTag">职场惊魂</span>
+          <span class="scenario-diff" id="sideScenarioDiff">★★☆</span>
+        </div>
+        <h3 id="sideScenarioTitle">早八电梯卡在 13.5 层</h3>
+        <p id="sideScenarioDesc">选择开局剧本并抽取 3 个怪诞天赋，开启你的蝴蝶风暴。</p>
+        <div class="scenario-card-actions">
+          <button type="button" class="mini-btn" id="btnOpenCustomScenario">
+            <svg class="btn-ico-xs" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M11.5 2.5a1.5 1.5 0 0 1 2.1 2.1L5.8 12.4 2.5 13.5l1.1-3.3 7.9-7.7Z" stroke-linejoin="round"/></svg>
+            自定义剧本
+          </button>
+          <button type="button" class="mini-btn mini-btn-ghost" id="btnOpenCustomTalent">
+            <svg class="btn-ico-xs" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M8 3v10M3 8h10" stroke-linecap="round"/></svg>
+            自造天赋
+          </button>
+        </div>
+      </div>
+
+      <!-- Equipped 3 Talents -->
+      <div class="sub-head">
+        <span>已装备怪诞天赋 (3)</span>
+        <span class="sub-hint" id="talentRerollHint">共鸣自动加骰</span>
+      </div>
+      <div class="equipped-talents" id="equippedTalentsList"></div>
+
+      <!-- 4 Worldline Gauges -->
+      <div class="sub-head">
+        <span>四维世界线指数</span>
+        <span class="sub-hint amp-inline" id="sideAmpVal">1 : 1</span>
+      </div>
+      <div class="vitals-stack">
+        <div class="gauge-item gauge-absurd">
+          <div class="gauge-row">
+            <span class="g-label"><em>ABS</em> 荒诞度</span>
+            <span class="g-right"><span class="g-delta" id="deltaAbsurd"></span><strong id="valAbsurd">16</strong></span>
+          </div>
+          <div class="gauge-track"><div class="gauge-fill" id="barAbsurd" style="width:16%"></div><div class="gauge-ticks"></div></div>
+        </div>
+        <div class="gauge-item gauge-legend">
+          <div class="gauge-row">
+            <span class="g-label"><em>LGD</em> 传奇度</span>
+            <span class="g-right"><span class="g-delta" id="deltaLegend"></span><strong id="valLegend">12</strong></span>
+          </div>
+          <div class="gauge-track"><div class="gauge-fill" id="barLegend" style="width:12%"></div><div class="gauge-ticks"></div></div>
+        </div>
+        <div class="gauge-item gauge-sanity">
+          <div class="gauge-row">
+            <span class="g-label"><em>SAN</em> 理智值</span>
+            <span class="g-right"><span class="g-delta" id="deltaSanity"></span><strong id="valSanity">76</strong></span>
+          </div>
+          <div class="gauge-track"><div class="gauge-fill" id="barSanity" style="width:76%"></div><div class="gauge-ticks"></div></div>
+        </div>
+        <div class="gauge-item gauge-luck">
+          <div class="gauge-row">
+            <span class="g-label"><em>LCK</em> 气运值</span>
+            <span class="g-right"><span class="g-delta" id="deltaLuck"></span><strong id="valLuck">54</strong></span>
+          </div>
+          <div class="gauge-track"><div class="gauge-fill" id="barLuck" style="width:54%"></div><div class="gauge-ticks"></div></div>
+        </div>
+      </div>
+
+      <!-- Persistent Observer Achievements -->
+      <div class="profile-box">
+        <div class="profile-head">
+          <span class="profile-title">观测者生涯勋章</span>
+          <span class="profile-stats" id="profileStats">推演 0 幕 · 结局 0</span>
+        </div>
+        <div class="badge-grid" id="badgeGrid"></div>
+      </div>
+    </aside>
+
+    <!-- Center Column: Draft Altar <-> Simulation Theater -->
+    <section class="panel panel-center hud-card">
+      <!-- PHASE A: Draft Altar (Select Scenario + 3D Talent Cards) -->
+      <div class="draft-stage" id="draftStage">
+        <div class="draft-header">
+          <span class="altar-kicker">INITIAL CONDITION · 设定初始蝴蝶扰动</span>
+          <h1>挑选荒诞开局，抽取你的 3 个怪诞天赋</h1>
+          <p>每一次自由输入都会经过 D20 命运检定，并触发「微澜 → 扩散 → 风暴」三阶连锁反应。</p>
+        </div>
+
+        <div class="scenario-picker-wrap">
+          <div class="picker-label">
+            <span>开局剧本（6 大精选 + 自定义）</span>
+            <button type="button" class="text-action-btn" id="btnRandomScenario">随机换题</button>
+          </div>
+          <div class="scenario-pills" id="scenarioPills"></div>
+        </div>
+
+        <div class="draft-opening-preview" id="draftOpeningPreview"></div>
+
+        <div class="talent-altar-head">
+          <span class="picker-label-inline">点击卡片可 <strong>锁定 / 解锁</strong>，然后重抽未锁定槽位</span>
+          <button type="button" class="reroll-btn" id="btnRerollTalents">
+            <svg class="btn-ico-xs" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.5-3.6M13 3v2.5h-2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <span>重抽未锁定 (<strong id="rerollLeft">3</strong>)</span>
+          </button>
+        </div>
+
+        <div class="draft-cards-row" id="draftCardsRow"></div>
+
+        <div class="draft-cta-row">
+          <button type="button" class="btn-primary-launch" id="btnStartGame">
+            <svg class="btn-ico" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M10 10C8 5 3.5 3.5 2.5 7c-.8 2.6 2.5 4.4 6 4.4-2.5 1.1-4.5 3.5-3 6 1.2 2 4.1.6 4.5-3.5Zm0 0c2-5 6.5-6.5 7.5-3 .8 2.6-2.5 4.4-6 4.4 2.5 1.1 4.5 3.5 3 6-1.2 2-4.1.6-4.5-3.5Z"/></svg>
+            <span>锁定天赋 · 开启蝴蝶风暴</span>
+          </button>
+          <button type="button" class="btn-quick-launch" id="btnQuickStart">
+            <svg class="btn-ico" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M11 2 4 11h5l-1 7 8-10h-5l0-6Z" stroke-linejoin="round"/></svg>
+            <span>一键随机开局</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- PHASE B: Active Simulation Theater -->
+      <div class="play-stage hidden" id="playStage">
+        <div class="theater-topbar">
+          <div class="theater-meta">
+            <span class="turn-chip" id="turnChip">第 0 / 5 幕</span>
+            <span class="line-chip" id="lineChip">世界线 α</span>
+            <span class="mode-badge" id="resultModeBadge">本地推演引擎（非真 AI）</span>
+          </div>
+          <div class="theater-top-actions">
+            <button type="button" class="mini-btn mini-btn-gold" id="btnForceSettle" disabled title="至少推演 1 幕后可提前收束当前世界线">收束终局</button>
+          </div>
+        </div>
+
+        <!-- Scrollable Stage Body -->
+        <div class="theater-scroll" id="theaterScroll">
+          <!-- Opening Scene Card -->
+          <div class="opening-banner" id="theaterOpeningCard">
+            <span class="ob-kicker">INITIAL EVENT · 初始微澜</span>
+            <p id="theaterOpeningText"></p>
+          </div>
+
+          <!-- D20 Crystal Roll Banner -->
+          <div class="dice-stage hidden" id="diceStage">
+            <div class="d20-wrap" id="d20Wrap" aria-hidden="true">
+              <svg class="d20-svg" viewBox="0 0 80 80">
+                <polygon points="40,4 72,22 72,58 40,76 8,58 8,22" fill="rgba(15,23,42,0.9)" stroke="#22d3ee" stroke-width="2.4" />
+                <polygon points="40,14 62,27 62,53 40,66 18,53 18,27" fill="rgba(34,211,238,0.1)" stroke="rgba(253,224,71,0.55)" stroke-width="1.2" />
+                <line x1="40" y1="4" x2="40" y2="14" stroke="rgba(34,211,238,0.6)" />
+                <line x1="72" y1="22" x2="62" y2="27" stroke="rgba(34,211,238,0.6)" />
+                <line x1="72" y1="58" x2="62" y2="53" stroke="rgba(34,211,238,0.6)" />
+                <line x1="40" y1="76" x2="40" y2="66" stroke="rgba(34,211,238,0.6)" />
+                <line x1="8" y1="58" x2="18" y2="53" stroke="rgba(34,211,238,0.6)" />
+                <line x1="8" y1="22" x2="18" y2="27" stroke="rgba(34,211,238,0.6)" />
+              </svg>
+              <span class="d20-num" id="d20Number">20</span>
+            </div>
+            <div class="dice-info">
+              <div class="dice-top-row">
+                <span class="dice-verdict" id="diceVerdict">等待检定</span>
+                <span class="talent-trig-badge hidden" id="talentTrigBadge"></span>
+              </div>
+              <div class="dice-formula" id="diceFormula">D20 命运检定准备就绪</div>
+              <div class="dice-action-echo" id="diceActionEcho"></div>
+            </div>
+          </div>
+
+          <!-- 3-Step Domino Butterfly Chain -->
+          <div class="domino-stack hidden" id="dominoStack">
+            <article class="domino-card step-1" id="dominoCard1">
+              <div class="domino-step"><span>01</span><em>微澜</em></div>
+              <div class="domino-body">
+                <h4>近端直接扰动</h4>
+                <p id="dominoText1"></p>
+              </div>
+            </article>
+            <div class="domino-arrow" aria-hidden="true"><span></span></div>
+            <article class="domino-card step-2" id="dominoCard2">
+              <div class="domino-step"><span>02</span><em>扩散</em></div>
+              <div class="domino-body">
+                <h4>跨界连锁反应</h4>
+                <p id="dominoText2"></p>
+              </div>
+            </article>
+            <div class="domino-arrow" aria-hidden="true"><span></span></div>
+            <article class="domino-card step-3" id="dominoCard3">
+              <div class="domino-step"><span>03</span><em>风暴</em></div>
+              <div class="domino-body">
+                <h4>蝴蝶效应剧变</h4>
+                <p id="dominoText3"></p>
+              </div>
+            </article>
+          </div>
+
+          <!-- Absurd Breaking Headline Ticker -->
+          <div class="headline-bar hidden" id="headlineBar">
+            <span class="hl-tag">荒诞快报</span>
+            <span class="hl-text" id="headlineText"></span>
+          </div>
+
+          <!-- DM Narrator Commentary Box -->
+          <div class="dm-box hidden" id="dmBox">
+            <div class="dm-avatar" id="dmAvatarBox"></div>
+            <div class="dm-content">
+              <div class="dm-name-row">
+                <span class="dm-name" id="dmNameLabel">混沌观测者·拉普拉斯</span>
+                <span class="dm-style" id="dmStyleLabel">一本正经科学解说</span>
+              </div>
+              <p class="dm-text" id="dmCommentText"></p>
+            </div>
+          </div>
+
+          <!-- Current New Dilemma Card -->
+          <div class="dilemma-card" id="dilemmaCard">
+            <div class="dilemma-head">
+              <span class="dilemma-badge" id="dilemmaBadge">当前局面 · 等你出手</span>
+              <span class="branch-hint" id="branchForkHint">可点击右侧因果树任意历史节点分叉平行宇宙</span>
+            </div>
+            <p id="dilemmaText"></p>
+            <div class="finale-cta-inline hidden" id="finaleCtaInline">
+              <button type="button" class="btn-primary-launch" id="btnViewEndingInline">查看本世界线终局档案</button>
+              <button type="button" class="btn-quick-launch" id="btnRewindHint">点击右侧节点分叉新结局</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Bottom Action Composer -->
+        <div class="action-composer">
+          <div class="suggestion-row" id="suggestionRow"></div>
+          <div class="composer-box">
+            <textarea
+              id="actionInput"
+              rows="2"
+              maxlength="240"
+              placeholder="自由输入任何离谱骚操作（例如：吹口哨喊鸽子救场 / 一本正经宣布今天是疯狂星期四）"
+            ></textarea>
+            <button type="button" class="btn-flap" id="btnFlap">
+              <span class="flap-spinner hidden" id="flapSpinner"></span>
+              <svg class="btn-ico" id="flapIcon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M10 10C8 5 3.5 3.5 2.5 7c-.8 2.6 2.5 4.4 6 4.4-2.5 1.1-4.5 3.5-3 6 1.2 2 4.1.6 4.5-3.5Zm0 0c2-5 6.5-6.5 7.5-3 .8 2.6-2.5 4.4-6 4.4 2.5 1.1 4.5 3.5 3 6-1.2 2-4.1.6-4.5-3.5Z"/></svg>
+              <span id="flapText">扇动翅膀</span>
+            </button>
+          </div>
+          <div class="composer-foot">
+            <button type="button" class="text-action-btn" id="btnRandomAction">填入随机脑洞</button>
+            <span class="composer-tip">Ctrl + Enter 立即推演 · <span id="actionCharCount">0 / 240</span></span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Right Column: Live Branching SVG Butterfly Causal Tree -->
+    <section class="panel panel-tree hud-card">
+      <div class="panel-head tree-head">
+        <div class="panel-title-wrap">
+          <svg class="sec-ico gold" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="4" cy="10" r="2"/><circle cx="15.5" cy="5.5" r="2"/><circle cx="15.5" cy="14.5" r="2"/><path d="M6 9.2c3.5 0 3.5-3.7 7.5-3.7M6 10.8c3.5 0 3.5 3.7 7.5 3.7" stroke-linecap="round"/></svg>
+          <h2>因果连锁树</h2>
+          <div class="tree-metrics">
+            <span id="treeNodeCount">节点 0</span>
+            <span id="treeBranchCount">世界线 1</span>
+            <span class="metric-gold" id="treeAmpBadge">1 : 1</span>
+          </div>
+        </div>
+        <div class="tree-toolbar" role="toolbar" aria-label="因果树画布缩放工具">
+          <button type="button" class="tool-btn" id="btnZoomOut" aria-label="缩小画布" title="缩小">−</button>
+          <span class="zoom-readout" id="zoomReadout">100%</span>
+          <button type="button" class="tool-btn" id="btnZoomIn" aria-label="放大画布" title="放大">+</button>
+          <button type="button" class="tool-btn tool-btn-text" id="btnFitTree" title="自适应展示整棵因果树">适配</button>
+          <button type="button" class="tool-btn tool-btn-text" id="btnFocusNode" title="聚焦当前节点">聚焦</button>
+        </div>
+      </div>
+
+      <!-- Interactive SVG Viewport -->
+      <div class="tree-viewport" id="treeViewport" tabindex="0" aria-label="蝴蝶效应因果树画布，可拖拽平移和滚轮缩放">
+        <div class="tree-empty-hint" id="treeEmptyHint">
+          <div class="tree-empty-graphic" aria-hidden="true">
+            <svg viewBox="0 0 220 120" fill="none">
+              <path d="M24 60 C72 60, 72 28, 124 28 C154 28, 168 18, 196 18" stroke="rgba(34,211,238,0.45)" stroke-width="2" stroke-dasharray="5 5" />
+              <path d="M24 60 C72 60, 72 60, 124 60 C158 60, 168 60, 196 60" stroke="rgba(251,191,36,0.55)" stroke-width="2.2" />
+              <path d="M24 60 C72 60, 72 94, 124 94 C158 94, 168 100, 196 100" stroke="rgba(168,85,247,0.4)" stroke-width="2" stroke-dasharray="4 5" />
+              <circle cx="24" cy="60" r="7" fill="#0f172a" stroke="#22d3ee" stroke-width="2.2" />
+              <circle cx="124" cy="28" r="6" fill="#0f172a" stroke="#22d3ee" stroke-width="2" />
+              <circle cx="124" cy="60" r="7" fill="#0f172a" stroke="#fbbf24" stroke-width="2.4" />
+              <circle cx="124" cy="94" r="6" fill="#0f172a" stroke="#a855f7" stroke-width="2" />
+              <circle cx="196" cy="18" r="5" fill="#22d3ee" />
+              <circle cx="196" cy="60" r="6" fill="#fde047" />
+              <circle cx="196" cy="100" r="5" fill="#a855f7" />
+            </svg>
+          </div>
+          <p>因果树将在开启推演后实时生长</p>
+          <span>支持点击任意历史节点「分叉平行宇宙」，同一开局可对比多种离谱结局！</span>
+        </div>
+
+        <svg id="causalSvg" class="causal-svg" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <linearGradient id="edgeActiveGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stop-color="#22d3ee" />
+              <stop offset="55%" stop-color="#fde047" />
+              <stop offset="100%" stop-color="#f59e0b" />
+            </linearGradient>
+            <filter id="glowActive" x="-30%" y="-30%" width="160%" height="160%">
+              <feGaussianBlur stdDeviation="3.2" result="blur" />
+              <feMerge>
+                <feMergeNode in="blur" />
+                <feMergeNode in="SourceGraphic" />
+              </feMerge>
+            </filter>
+          </defs>
+          <g id="treeWorld">
+            <g id="treeEdgesLayer"></g>
+            <g id="treeNodesLayer"></g>
+          </g>
+        </svg>
+
+        <div class="tree-legend" aria-hidden="true">
+          <span><i class="lg-dot lg-crit"></i>奇迹</span>
+          <span><i class="lg-dot lg-ok"></i>奏效</span>
+          <span><i class="lg-dot lg-twist"></i>偏移</span>
+          <span><i class="lg-dot lg-fail"></i>翻车</span>
+          <span><i class="lg-dot lg-end"></i>终局</span>
+        </div>
+      </div>
+
+      <!-- Node Inspector Drawer -->
+      <div class="inspector-drawer" id="inspectorDrawer">
+        <div class="inspector-empty" id="inspectorEmpty">
+          点击上方因果树中的任意节点，可回看完整三阶连锁并<strong>从此分叉平行世界线</strong>。
+        </div>
+        <div class="inspector-body hidden" id="inspectorBody">
+          <div class="insp-top">
+            <div class="insp-title-line">
+              <span class="insp-badge" id="inspTurnBadge">第 1 幕</span>
+              <span class="insp-line-tag" id="inspLineTag">世界线 α</span>
+              <strong id="inspNodeTitle">节点标题</strong>
+              <span class="insp-dice" id="inspDiceTag">D20=15</span>
+            </div>
+            <div class="insp-actions">
+              <button type="button" class="mini-btn mini-btn-purple" id="btnForkHere" title="保留原有世界线，从这个节点长出新的平行分支">
+                <svg class="btn-ico-xs" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="4" cy="8" r="1.8"/><circle cx="12" cy="4.2" r="1.8"/><circle cx="12" cy="11.8" r="1.8"/><path d="M5.8 7.5c2 0 2.3-3.3 4.4-3.3M5.8 8.5c2 0 2.3 3.3 4.4 3.3"/></svg>
+                从此分叉平行宇宙
+              </button>
+              <button type="button" class="mini-btn mini-btn-ghost" id="btnJumpNode" title="将剧场视图切换到此节点">定位至此</button>
+            </div>
+          </div>
+          <div class="insp-detail-grid">
+            <div class="insp-col">
+              <span class="insp-label">玩家操作</span>
+              <p id="inspAction"></p>
+              <span class="insp-label">荒诞快报</span>
+              <p class="insp-hl" id="inspHeadline"></p>
+            </div>
+            <div class="insp-col">
+              <span class="insp-label">三阶连锁摘要</span>
+              <ul class="insp-chain" id="inspChain"></ul>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ============ MODALS ============ -->
+
+  <!-- 1. API Config Modal -->
+  <div class="modal-backdrop hidden" id="apiModal" role="dialog" aria-modal="true" aria-labelledby="apiModalTitle">
+    <div class="modal-box">
+      <div class="modal-head">
+        <h3 id="apiModalTitle">API 极速模式配置</h3>
+        <button type="button" class="modal-close" data-close="apiModal" aria-label="关闭">✕</button>
+      </div>
+      <div class="modal-body">
+        <p class="modal-note">API Key <strong>仅保存在你的浏览器本地 localStorage</strong>，绝不写入项目文件、后端或日志；切到「API 极速」后失败会直接报出中文原因，绝不拿离线数据冒充真 AI。</p>
+        <div class="preset-row">
+          <button type="button" class="mini-btn" data-preset="deepseek">一键填 DeepSeek</button>
+          <button type="button" class="mini-btn" data-preset="siliconflow">一键填 硅基流动</button>
+          <button type="button" class="mini-btn" data-preset="gemini">一键填 Gemini</button>
+        </div>
+        <label class="form-field">
+          <span>协议类型</span>
+          <select id="apiProvider">
+            <option value="openai_compat">OpenAI 兼容（DeepSeek / 硅基流动 / 各类中转）</option>
+            <option value="gemini">Google Gemini REST API</option>
+          </select>
+        </label>
+        <label class="form-field" id="apiBaseUrlWrap">
+          <span>Base URL</span>
+          <input id="apiBaseUrl" type="text" placeholder="https://api.deepseek.com/v1" />
+        </label>
+        <label class="form-field">
+          <span>模型名称</span>
+          <input id="apiModel" type="text" placeholder="deepseek-chat" />
+        </label>
+        <label class="form-field">
+          <span>API Key</span>
+          <input id="apiKeyInput" type="password" placeholder="sk-...（留空则不可使用 API 模式）" autocomplete="off" />
+        </label>
+        <div class="bridge-status-card" id="bridgeStatusBox">正在检测 Edge 免 Key 桥接状态…</div>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="mini-btn mini-btn-danger" id="btnClearApiKey">清空密钥</button>
+        <button type="button" class="btn-primary-sm" id="btnSaveApi">保存配置</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 2. Finale Ending Modal -->
+  <div class="modal-backdrop hidden" id="finaleModal" role="dialog" aria-modal="true" aria-labelledby="finaleModalTitle">
+    <div class="modal-box modal-lg">
+      <div class="modal-head">
+        <h3 id="finaleModalTitle">世界线收束 · 终局观测档案</h3>
+        <button type="button" class="modal-close" data-close="finaleModal" aria-label="关闭">✕</button>
+      </div>
+      <div class="modal-body finale-body">
+        <div class="finale-hero">
+          <div class="finale-crest" id="finaleCrestBox"></div>
+          <div class="finale-hero-meta">
+            <div class="finale-top-tags">
+              <span class="rank-seal" id="finaleRankSeal">SSS</span>
+              <span class="amp-seal" id="finaleAmpSeal">蝴蝶放大倍率 1 : 12,400,000</span>
+              <span class="mode-badge" id="finaleModeBadge">本地推演引擎（非真 AI）</span>
+            </div>
+            <h2 id="finaleTitleText">混沌创世神·蝴蝶之主</h2>
+            <p class="finale-headline" id="finaleHeadlineText"></p>
+          </div>
+        </div>
+        <div class="finale-epilogue-box" id="finaleEpilogueText"></div>
+        <div class="finale-stats-strip" id="finaleStatsStrip"></div>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="mini-btn" id="btnCopyReport">复制战报文字</button>
+        <button type="button" class="mini-btn mini-btn-gold" id="btnSaveArchive">存入档案馆</button>
+        <button type="button" class="mini-btn mini-btn-purple" id="btnForkFromFinale">回因果树分叉新结局</button>
+        <button type="button" class="btn-primary-sm" id="btnFinalePoster">生成典藏因果海报</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 3. Canvas Collector Poster Modal -->
+  <div class="modal-backdrop hidden" id="posterModal" role="dialog" aria-modal="true" aria-labelledby="posterModalTitle">
+    <div class="modal-box modal-poster">
+      <div class="modal-head">
+        <h3 id="posterModalTitle">1080×1400 因果树典藏海报</h3>
+        <button type="button" class="modal-close" data-close="posterModal" aria-label="关闭">✕</button>
+      </div>
+      <div class="modal-body poster-body">
+        <canvas id="posterCanvas" width="1080" height="1400"></canvas>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="mini-btn" id="btnRedrawPoster">重绘海报</button>
+        <button type="button" class="btn-primary-sm" id="btnDownloadPoster">下载 PNG 高清海报</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 4. Worldline Archives Modal -->
+  <div class="modal-backdrop hidden" id="archiveModal" role="dialog" aria-modal="true" aria-labelledby="archiveModalTitle">
+    <div class="modal-box modal-lg">
+      <div class="modal-head">
+        <h3 id="archiveModalTitle">世界线档案馆（本机最多保存 25 棵因果树）</h3>
+        <button type="button" class="modal-close" data-close="archiveModal" aria-label="关闭">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="archive-toolbar">
+          <button type="button" class="mini-btn mini-btn-gold" id="btnQuickSaveArchive">保存当前因果树</button>
+          <button type="button" class="mini-btn" id="btnExportArchives">导出全部 JSON</button>
+        </div>
+        <div class="archive-list" id="archiveList"></div>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="mini-btn" data-close="archiveModal">关闭</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 5. Custom Scenario Modal -->
+  <div class="modal-backdrop hidden" id="customScenarioModal" role="dialog" aria-modal="true" aria-labelledby="customScenarioTitle">
+    <div class="modal-box">
+      <div class="modal-head">
+        <h3 id="customScenarioTitle">自定义荒诞开局剧本</h3>
+        <button type="button" class="modal-close" data-close="customScenarioModal" aria-label="关闭">✕</button>
+      </div>
+      <div class="modal-body">
+        <label class="form-field">
+          <span>剧本标题</span>
+          <input id="customScTitle" type="text" maxlength="24" placeholder="例如：年会抽奖误把老板手机扔进火锅" />
+        </label>
+        <label class="form-field">
+          <span>剧本标签</span>
+          <input id="customScTag" type="text" maxlength="10" placeholder="例如：职场核爆" />
+        </label>
+        <label class="form-field">
+          <span>开局危机描写</span>
+          <textarea id="customScOpening" rows="4" maxlength="240" placeholder="写清你在哪、手里有什么离谱道具、谁正盯着你……"></textarea>
+        </label>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="mini-btn" data-close="customScenarioModal">取消</button>
+        <button type="button" class="btn-primary-sm" id="btnSaveCustomScenario">套用此剧本</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 6. Custom Talent Modal -->
+  <div class="modal-backdrop hidden" id="customTalentModal" role="dialog" aria-modal="true" aria-labelledby="customTalentTitle">
+    <div class="modal-box">
+      <div class="modal-head">
+        <h3 id="customTalentTitle">自造怪诞天赋卡</h3>
+        <button type="button" class="modal-close" data-close="customTalentModal" aria-label="关闭">✕</button>
+      </div>
+      <div class="modal-body">
+        <p class="modal-note">塞入你原创的脑洞天赋，将替换当前第 3 个（或首个未锁定）天赋槽，并在推演中自动参与共鸣加骰！</p>
+        <label class="form-field">
+          <span>天赋名称</span>
+          <input id="customTlName" type="text" maxlength="14" placeholder="例如：锦鲤打喷嚏" />
+        </label>
+        <label class="form-field">
+          <span>稀有度</span>
+          <select id="customTlRarity">
+            <option value="SSR">SSR 奇迹金（+4 检定）</option>
+            <option value="SR" selected>SR 怪诞紫（+3 检定）</option>
+            <option value="R">R 离谱青（+2 检定）</option>
+            <option value="CURSE">CURSE 孽缘红（+3 双刃剑）</option>
+          </select>
+        </label>
+        <label class="form-field">
+          <span>天赋效果描述</span>
+          <textarea id="customTlDesc" rows="3" maxlength="100" placeholder="例如：每次打喷嚏周围 5 米内会自动掉落一张离谱的幸运纸条。"></textarea>
+        </label>
+        <label class="form-field">
+          <span>触发关键词（逗号分隔，可选）</span>
+          <input id="customTlKeywords" type="text" maxlength="60" placeholder="喷嚏, 阿嚏, 幸运, 纸条" />
+        </label>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="mini-btn" data-close="customTalentModal">取消</button>
+        <button type="button" class="btn-primary-sm" id="btnSaveCustomTalent">装备此天赋</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
