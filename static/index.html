@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>蝴蝶效应·荒诞人生模拟器 v2.0 — 量子因果树观测台</title>
+  <title>蝴蝶效应·荒诞人生模拟器 v2.1 — 量子因果树观测台</title>
   <link rel="stylesheet" href="/static/style.css" />
 </head>
 <body>
@@ -46,7 +46,7 @@
       <div class="brand-meta">
         <div class="brand-title-row">
           <span class="brand-title">蝴蝶效应·荒诞人生模拟器</span>
-          <span class="brand-ver">v2.0</span>
+          <span class="brand-ver">v2.1</span>
         </div>
         <span class="brand-sub">QUANTUM BUTTERFLY CAUSAL OBSERVATORY</span>
       </div>
@@ -77,6 +77,11 @@
         <svg class="btn-ico" id="icoSoundOn" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 8H2v4h2l4 3V5L4 8Z" stroke-linejoin="round"/><path d="M12.5 7.2a4 4 0 0 1 0 5.6m2.5-8.1a7.5 7.5 0 0 1 0 10.6" stroke-linecap="round"/></svg>
         <svg class="btn-ico hidden" id="icoSoundOff" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 8H2v4h2l4 3V5L4 8Z" stroke-linejoin="round"/><path d="m13 8 4 4m0-4-4 4" stroke-linecap="round"/></svg>
         <span id="soundLabel">音效</span>
+      </button>
+
+      <button type="button" class="hud-btn" id="btnOpenCodex" title="打开图鉴收集馆（24天赋 / 12结局 / 6勋章）">
+        <svg class="btn-ico" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M10 4.5C7.8 3 4.5 3 2.5 4.2v11.6c2-1.2 5.3-1.2 7.5.3 2.2-1.5 5.5-1.5 7.5-.3V4.2c-2-1.2-5.3-1.2-7.5.3Z" stroke-linejoin="round"/><path d="M10 4.5v11.6"/></svg>
+        <span>图鉴</span>
       </button>
 
       <button type="button" class="hud-btn" id="btnOpenArchives" title="打开世界线档案馆">
@@ -237,16 +242,33 @@
             <span class="mode-badge" id="resultModeBadge">本地推演引擎（非真 AI）</span>
           </div>
           <div class="theater-top-actions">
+            <div class="view-toggle" role="tablist" aria-label="剧场视图">
+              <button type="button" class="vt-btn active" id="btnViewStage" role="tab" aria-selected="true">本幕</button>
+              <button type="button" class="vt-btn" id="btnViewChronicle" role="tab" aria-selected="false">编年史</button>
+            </div>
             <button type="button" class="mini-btn mini-btn-gold" id="btnForceSettle" disabled title="至少推演 1 幕后可提前收束当前世界线">收束终局</button>
           </div>
         </div>
 
         <!-- Scrollable Stage Body -->
         <div class="theater-scroll" id="theaterScroll">
-          <!-- Opening Scene Card -->
+          <!-- Opening Scene Card (auto-collapses after ACT 1) -->
           <div class="opening-banner" id="theaterOpeningCard">
-            <span class="ob-kicker">INITIAL EVENT · 初始微澜</span>
+            <button type="button" class="ob-toggle" id="btnToggleOpening" aria-expanded="true">
+              <span class="ob-kicker">INITIAL EVENT · 初始微澜</span>
+              <span class="ob-summary" id="theaterOpeningSummary"></span>
+              <span class="ob-caret" id="theaterOpeningCaret">收起</span>
+            </button>
             <p id="theaterOpeningText"></p>
+          </div>
+
+          <!-- Chronicle Timeline View -->
+          <div class="chronicle-view hidden" id="chronicleView">
+            <div class="chronicle-head">
+              <span>当前世界线全幕编年史</span>
+              <button type="button" class="text-action-btn" id="btnCopyChronicle">复制全文</button>
+            </div>
+            <div class="chronicle-list" id="chronicleList"></div>
           </div>
 
           <!-- D20 Crystal Roll Banner -->
@@ -314,27 +336,43 @@
               <div class="dm-name-row">
                 <span class="dm-name" id="dmNameLabel">混沌观测者·拉普拉斯</span>
                 <span class="dm-style" id="dmStyleLabel">一本正经科学解说</span>
+                <button type="button" class="dm-reroll-btn" id="btnRerollDm" title="换一条主持人锐评">换句锐评</button>
               </div>
               <p class="dm-text" id="dmCommentText"></p>
             </div>
           </div>
 
-          <!-- Current New Dilemma Card -->
-          <div class="dilemma-card" id="dilemmaCard">
-            <div class="dilemma-head">
-              <span class="dilemma-badge" id="dilemmaBadge">当前局面 · 等你出手</span>
-              <span class="branch-hint" id="branchForkHint">可点击右侧因果树任意历史节点分叉平行宇宙</span>
-            </div>
-            <p id="dilemmaText"></p>
-            <div class="finale-cta-inline hidden" id="finaleCtaInline">
-              <button type="button" class="btn-primary-launch" id="btnViewEndingInline">查看本世界线终局档案</button>
-              <button type="button" class="btn-quick-launch" id="btnRewindHint">点击右侧节点分叉新结局</button>
-            </div>
+        </div>
+
+        <!-- Pinned Current Dilemma Card (Always visible without scrolling) -->
+        <div class="dilemma-card pinned-dilemma" id="dilemmaCard">
+          <div class="dilemma-head">
+            <span class="dilemma-badge" id="dilemmaBadge">当前局面 · 等你出手</span>
+            <span class="branch-hint" id="branchForkHint">点右侧因果树节点可分叉平行宇宙</span>
+          </div>
+          <p id="dilemmaText"></p>
+          <div class="finale-cta-inline hidden" id="finaleCtaInline">
+            <button type="button" class="btn-primary-launch" id="btnViewEndingInline">查看终局档案</button>
+            <button type="button" class="btn-quick-launch" id="btnExtendSingularity">突破奇点续演</button>
+            <button type="button" class="mini-btn mini-btn-purple" id="btnRewindHint">分叉新结局</button>
           </div>
         </div>
 
         <!-- Bottom Action Composer -->
         <div class="action-composer">
+          <!-- Fate Intervention Privileges -->
+          <div class="intervention-bar" aria-label="命运干涉特权">
+            <span class="intv-label">命运干涉</span>
+            <button type="button" class="intv-btn" id="btnIntvReroll" disabled title="原地改命重投当前一幕 D20（本局限 1 次）">
+              <span>改命重投</span><em id="cntReroll">1</em>
+            </button>
+            <button type="button" class="intv-btn" id="btnIntvForce" title="下次出手强制触发装备天赋并额外 +2（本局限 1 次）">
+              <span>强制觉醒</span><em id="cntForce">1</em>
+            </button>
+            <button type="button" class="intv-btn" id="btnIntvChaos" title="下次出手属性变化 ×1.6、放大倍率 ×25（本局限 1 次）">
+              <span>混沌风暴</span><em id="cntChaos">1</em>
+            </button>
+          </div>
           <div class="suggestion-row" id="suggestionRow"></div>
           <div class="composer-box">
             <textarea
@@ -378,6 +416,9 @@
         </div>
       </div>
 
+      <!-- Parallel Worldline Quick-Switch Strip -->
+      <div class="branch-strip hidden" id="branchStrip" aria-label="平行世界线快速切换"></div>
+
       <!-- Interactive SVG Viewport -->
       <div class="tree-viewport" id="treeViewport" tabindex="0" aria-label="蝴蝶效应因果树画布，可拖拽平移和滚轮缩放">
         <div class="tree-empty-hint" id="treeEmptyHint">
@@ -401,12 +442,7 @@
 
         <svg id="causalSvg" class="causal-svg" xmlns="http://www.w3.org/2000/svg">
           <defs>
-            <linearGradient id="edgeActiveGrad" x1="0%" y1="0%" x2="100%" y2="0%">
-              <stop offset="0%" stop-color="#22d3ee" />
-              <stop offset="55%" stop-color="#fde047" />
-              <stop offset="100%" stop-color="#f59e0b" />
-            </linearGradient>
-            <filter id="glowActive" x="-30%" y="-30%" width="160%" height="160%">
+            <filter id="glowActive" filterUnits="userSpaceOnUse" x="-2000" y="-2000" width="8000" height="8000">
               <feGaussianBlur stdDeviation="3.2" result="blur" />
               <feMerge>
                 <feMergeNode in="blur" />
@@ -642,6 +678,27 @@
       <div class="modal-foot">
         <button type="button" class="mini-btn" data-close="customTalentModal">取消</button>
         <button type="button" class="btn-primary-sm" id="btnSaveCustomTalent">装备此天赋</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 7. Codex Collector Modal (24 Talents / 12 Endings / 6 Badges) -->
+  <div class="modal-backdrop hidden" id="codexModal" role="dialog" aria-modal="true" aria-labelledby="codexModalTitle">
+    <div class="modal-box modal-lg">
+      <div class="modal-head">
+        <h3 id="codexModalTitle">观测台图鉴收集馆</h3>
+        <button type="button" class="modal-close" data-close="codexModal" aria-label="关闭">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="codex-tabs" role="tablist">
+          <button type="button" class="codex-tab active" data-codex-tab="talents">怪诞天赋 (24)</button>
+          <button type="button" class="codex-tab" data-codex-tab="endings">荒诞终局 (<span id="codexEndCount">0</span>/12)</button>
+          <button type="button" class="codex-tab" data-codex-tab="badges">生涯勋章 (<span id="codexBadgeCount">0</span>/6)</button>
+        </div>
+        <div class="codex-grid" id="codexContent"></div>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="mini-btn" data-close="codexModal">关闭</button>
       </div>
     </div>
   </div>

@@ -18,7 +18,7 @@ BRIDGE_HUB_URL = os.environ.get("GEMINI_BRIDGE_HUB_URL", "http://127.0.0.1:18765
 BRIDGE_HUB_SCRIPT = Path(
     r"C:\Users\azhi\.gemini\antigravity\scratch\edge-gemini-bridge\server\bridge_hub.py"
 )
-VERSION = "2.0.0"
+VERSION = "2.1.0"
 DEFAULT_PORT = 8791
 DEFAULT_MAX_TURNS = 5
 
@@ -918,9 +918,14 @@ def detect_talent_resonance(action_text: str, talents: list[dict], scenario_text
     return best_match
 
 
-def roll_d20(talent_match: dict | None, current_stats: dict) -> dict:
-    base_roll = random.randint(1, 20)
+def roll_d20(talent_match: dict | None, current_stats: dict, intervention: str = "none") -> dict:
+    if intervention == "reroll":
+        base_roll = max(random.randint(1, 20), random.randint(12, 20))
+    else:
+        base_roll = random.randint(1, 20)
     talent_bonus = talent_match["bonus"] if talent_match else 0
+    if intervention == "force_talent" and talent_match:
+        talent_bonus += 2
     luck_val = clamp(int(current_stats.get("luck", 55)), 0, 100)
     luck_bonus = 1 if luck_val >= 75 else (-1 if luck_val <= 22 else 0)
     total_roll = base_roll + talent_bonus + luck_bonus
@@ -939,12 +944,17 @@ def roll_d20(talent_match: dict | None, current_stats: dict) -> dict:
         label = "💥 史诗大翻车"
 
     parts = [f"D20({base_roll})"]
+    if intervention == "reroll":
+        parts[0] += "[改命]"
     if talent_bonus:
-        parts.append(f"天赋(+{talent_bonus})")
+        tag = "[觉醒]" if intervention == "force_talent" else ""
+        parts.append(f"天赋(+{talent_bonus}){tag}")
     if luck_bonus > 0:
         parts.append(f"气运(+{luck_bonus})")
     elif luck_bonus < 0:
         parts.append(f"霉运({luck_bonus})")
+    if intervention == "chaos_boost":
+        parts.append("风暴×1.6")
     formula = " + ".join(parts) + f" = {total_roll}"
 
     return {
@@ -955,15 +965,144 @@ def roll_d20(talent_match: dict | None, current_stats: dict) -> dict:
         "tier": tier,
         "label": label,
         "formula": formula,
+        "intervention": intervention,
     }
 
 
-def compute_amplification(stats: dict, turn_index: int) -> str:
+def compute_amplification(stats: dict, turn_index: int, chaos_boost: bool = False) -> str:
     absurd = clamp(int(stats.get("absurdity", 20)), 0, 100)
     legend = clamp(int(stats.get("legend", 15)), 0, 100)
     raw = int((12 ** max(1, turn_index)) * (0.4 + (absurd + legend) / 140.0))
+    if chaos_boost:
+        raw *= 25
     raw = min(raw, 999_800_000)
     return f"1 : {raw:,}"
+
+
+def force_select_talent(talents: list[dict], forced_talent_id: str = "") -> dict | None:
+    if not talents:
+        return None
+    pick = None
+    if forced_talent_id:
+        for t in talents:
+            if isinstance(t, dict) and str(t.get("id", "")) == forced_talent_id:
+                pick = t
+                break
+    if pick is None:
+        pick = next((t for t in talents if isinstance(t, dict)), None)
+    if not pick:
+        return None
+    tid = str(pick.get("id", ""))
+    canonical = TALENTS_BY_ID.get(tid)
+    t_name = str(pick.get("name") or (canonical["name"] if canonical else "神秘天赋"))
+    bonus = int(canonical["dice_bonus"]) if canonical else clamp(int(pick.get("dice_bonus", 3)), 2, 4)
+    return {
+        "id": tid or "custom",
+        "name": t_name,
+        "rarity": str(pick.get("rarity") or (canonical["rarity"] if canonical else "SR")),
+        "category": str(pick.get("category") or (canonical["category"] if canonical else "magnet")),
+        "desc": str(pick.get("desc") or (canonical["desc"] if canonical else "")),
+        "bonus": bonus,
+        "matched_word": "命运强制觉醒",
+        "is_curse": str(pick.get("rarity") or (canonical["rarity"] if canonical else "")).upper() == "CURSE",
+        "effect_flavors": canonical["effect_flavors"] if canonical else [
+            f"命运之手强行拉满【{t_name}】的共鸣频率，现实法则在这一秒主动让出了一条VIP通道！",
+        ],
+    }
+
+
+ENDINGS_UNLOCK_HINTS = {
+    "butterfly_god": "荒诞度 ≥ 82 且 传奇度 ≥ 72",
+    "pigeon_godfather": "经历含鸽/猫/鸟等生灵元素且荒诞度 ≥ 50",
+    "headline_king": "传奇度 ≥ 78 霸榜热搜",
+    "physics_breaker": "荒诞度 ≥ 85 突破物理阈值",
+    "cringe_ascended": "理智值 SAN ≤ 28 社死封神",
+    "lucky_escape": "气运值 ≥ 75 锦鲤护体退场",
+    "quantum_worker": "荒诞度 ≥ 60 且理智/传奇均衡",
+    "chaos_tourist": "经历跌宕起伏的自然收束",
+    "time_weaver": "多幕因果巧妙串联收束",
+    "zen_survivor": "理智值 SAN ≥ 62 稳如磐石",
+    "midnight_legend": "在都市怪谈边缘完成传说收束",
+    "meme_saint": "走出连 AI 都意想不到的离谱路线",
+}
+
+
+def reroll_dm_comment(
+    narrator_id: str,
+    tier: str,
+    formula: str,
+    label: str,
+    node_title: str,
+    talent_name: str = "",
+    prev_comment: str = "",
+) -> dict:
+    narrator = NARRATORS_BY_ID.get(narrator_id, NARRATORS[0])
+    t_part = f"【{talent_name}】这一手简直神来之笔，" if talent_name else ""
+    pools = {
+        "laplace": {
+            "crit_success": [
+                f"样本「{node_title}」在 99.7% 的常规世界线里都会失败，但你硬是用 {formula} 撕开了奇迹切面。{t_part}物理学会默默为你起立。",
+                f"罕见的正向奇点！{t_part}在场所有人的认知偏差被精准导流，建议立刻把这一幕写进混沌学导论。",
+            ],
+            "success": [
+                f"实验结果令人欣慰：「{node_title}」以最小能耗撬动了最大社交熵增。{t_part}数据曲线相当优雅。",
+                f"检定 {formula}（{label}）。微小扰动已顺利越过临界点，接下来的连锁反应无需人工干预。",
+            ],
+            "twist": [
+                f"有趣，轨迹出现了 42° 的非预期偏折。「{node_title}」虽然没按计划落地，却意外孵化出更高价值的混乱变量。",
+                f"系统记录：当事人以 {formula} 触发了罕见侧支效应，旁观者均已陷入集体困惑。",
+            ],
+            "backfire": [
+                f"非常经典的反相共振案例：「{node_title}」在 {formula} 下精准命中了最尴尬的局部极小值。科研上这叫宝贵负样本。",
+                f"请勿慌张，虽然体面值出现显著滑坡，但你为社会学研究贡献了一段无价的社死录像。",
+            ],
+        },
+        "old_k": {
+            "crit_success": [
+                f"我宣布本桌全场最佳诞生！「{node_title}」打出 {formula}，{t_part}我现在就想给你加鸡腿！",
+                f"哇靠，骰神今天是住在你手机里了吗？{label}！台下 NPC 都要给你写表扬信了！",
+            ],
+            "success": [
+                f"漂亮！「{node_title}」居然真让你给蒙过去了，{t_part}这波操作我给 9.5 分，扣 0.5 分怕你骄傲。",
+                f"{formula}，稳稳过检！我原本写的翻车剧本只能含泪撕掉重写了。",
+            ],
+            "twist": [
+                f"哎哟喂，{formula}——没全崩但彻底拐进喜剧片场了！{t_part}行吧，我就喜欢这种失控感。",
+                f"「{node_title}」勉强过关，不过你刚顺手把下一幕的锅越滚越大啦，哈哈哈！",
+            ],
+            "backfire": [
+                f"噗哈哈哈哈！{formula}，{label}！兄弟，我刚提醒过你别立 flag 吧？「{node_title}」直接炸穿地心！",
+                f"团灭预警拉响！你这一手要是不剪成鬼畜视频，简直对不起骰子刚才那一声惨叫。",
+            ],
+        },
+        "moira": {
+            "crit_success": [
+                f"赞美星穹！「{node_title}」在 {formula} 的金辉中绽放，{t_part}连沉睡的命运女神都为你轻轻击节。",
+                f"奇迹之弧划破夜幕！此刻起，这条世界线将铭刻下你的名字与这场璀璨的胜利。",
+            ],
+            "success": [
+                f"塔罗正位应验——{formula}（{label}）。{t_part}你以凡人之躯轻巧拨动了宿命的琴弦。",
+                f"迷雾向两侧退散，「{node_title}」如预言般奏效，而远方的鼓声已悄然渐近。",
+            ],
+            "twist": [
+                f"命运的纺车微微打滑了半圈！「{node_title}」并未坠入深渊，却悄然编织出一条更为诡谲的紫罗兰分支。",
+                f"星盘闪烁着暧昧的微光：{formula}。福祸已然纠缠，请小心迎接下一幕的回响。",
+            ],
+            "backfire": [
+                f"塔罗逆位降临！{formula}（{label}），「{node_title}」引爆了一场连月亮都捂住眼睛的戏剧性坍缩。",
+                f"莫要悲伤，旅人。最轰烈的社死乐章，往往正是传奇史诗最难忘的序曲。",
+            ],
+        },
+    }
+    n_pool = pools.get(narrator_id, pools["laplace"])
+    candidates = n_pool.get(tier, n_pool["twist"])
+    fresh = [c for c in candidates if c != prev_comment] or candidates
+    return {
+        "ok": True,
+        "narrator_id": narrator["id"],
+        "display_name": narrator["display_name"],
+        "dm_comment": random.choice(fresh),
+    }
 
 
 def select_ending(stats: dict, history_path: list[dict], talents: list[dict], turn_index: int, narrator_id: str) -> dict:
@@ -1159,6 +1298,8 @@ def run_offline_turn(
     max_turns: int,
     current_stats: dict,
     force_finale: bool = False,
+    intervention: str = "none",
+    forced_talent_id: str = "",
 ) -> dict:
     narrator = NARRATORS_BY_ID.get(narrator_id, NARRATORS[0])
     nouns = _extract_nouns(scenario)
@@ -1167,12 +1308,15 @@ def run_offline_turn(
     noun_c = nouns[min(2, len(nouns) - 1)]
     noun_crowd = nouns[-1]
 
-    talent_match = detect_talent_resonance(
-        action_text,
-        talents,
-        f"{scenario.get('title', '')} {scenario.get('opening_scene', '')}",
-    )
-    dice = roll_d20(talent_match, current_stats)
+    if intervention == "force_talent":
+        talent_match = force_select_talent(talents, forced_talent_id)
+    else:
+        talent_match = detect_talent_resonance(
+            action_text,
+            talents,
+            f"{scenario.get('title', '')} {scenario.get('opening_scene', '')}",
+        )
+    dice = roll_d20(talent_match, current_stats, intervention)
     tier = dice["tier"]
     intent = _classify_intent(action_text)
     short_act = _shorten_action(action_text, 18)
@@ -1276,6 +1420,13 @@ def run_offline_turn(
     if talent_match and talent_match.get("is_curse"):
         d_abs += 5
         d_san -= 4
+    if intervention == "chaos_boost":
+        d_abs = int(round(d_abs * 1.6))
+        d_leg = int(round(d_leg * 1.6))
+        d_san = int(round(d_san * 1.5))
+        d_luck = int(round(d_luck * 1.6))
+        step3 = f"【混沌风暴×1.6】{step3}"
+        butterfly_chain[2]["text"] = step3
 
     new_stats = {
         "absurdity": clamp(int(current_stats.get("absurdity", 20)) + d_abs, 0, 100),
@@ -1370,7 +1521,7 @@ def run_offline_turn(
             "luck": d_luck,
         },
         "stats": new_stats,
-        "amplification": compute_amplification(new_stats, turn_index),
+        "amplification": compute_amplification(new_stats, turn_index, intervention == "chaos_boost"),
         "next_dilemma": next_dilemma,
         "suggested_actions": suggested_actions,
         "is_finale": is_finale,
@@ -1580,7 +1731,7 @@ def normalize_turn_result(
             "luck": d_luck,
         },
         "stats": new_stats,
-        "amplification": compute_amplification(new_stats, turn_index),
+        "amplification": compute_amplification(new_stats, turn_index, intervention == "chaos_boost"),
         "next_dilemma": next_dilemma,
         "suggested_actions": suggested_actions[:3],
         "is_finale": is_finale,
@@ -1784,6 +1935,15 @@ class ButterflyHandler(BaseHTTPRequestHandler):
                 }
                 for t in TALENTS
             ]
+            public_endings = [
+                {
+                    "id": e["id"],
+                    "title": e["title"],
+                    "crest_type": e["crest_type"],
+                    "unlock_hint": ENDINGS_UNLOCK_HINTS.get(e["id"], "完成一次完整世界线收束"),
+                }
+                for e in ENDINGS_POOL
+            ]
             self._send_json(
                 200,
                 {
@@ -1794,6 +1954,7 @@ class ButterflyHandler(BaseHTTPRequestHandler):
                     "narrators": public_narrators,
                     "talents": public_talents,
                     "scenarios": SCENARIOS,
+                    "endings_catalog": public_endings,
                 },
             )
             return
@@ -1836,6 +1997,10 @@ class ButterflyHandler(BaseHTTPRequestHandler):
             except Exception:
                 turn_index, max_turns = 1, DEFAULT_MAX_TURNS
             force_finale = bool(body.get("force_finale", False))
+            intervention = str(body.get("intervention", "none")).strip()
+            if intervention not in ("none", "reroll", "force_talent", "chaos_boost"):
+                intervention = "none"
+            forced_talent_id = str(body.get("forced_talent_id", "")).strip()
 
             raw_stats = body.get("current_stats") if isinstance(body.get("current_stats"), dict) else scenario.get("initial_stats", {})
             current_stats = {
@@ -1849,14 +2014,18 @@ class ButterflyHandler(BaseHTTPRequestHandler):
                 res = run_offline_turn(
                     narrator_id, scenario, talents, history_path, action_text,
                     turn_index, max_turns, current_stats, force_finale,
+                    intervention, forced_talent_id,
                 )
                 self._send_json(200, res)
                 return
 
-            talent_match = detect_talent_resonance(
-                action_text, talents, f"{scenario.get('title', '')} {scenario.get('opening_scene', '')}"
-            )
-            dice = roll_d20(talent_match, current_stats)
+            if intervention == "force_talent":
+                talent_match = force_select_talent(talents, forced_talent_id)
+            else:
+                talent_match = detect_talent_resonance(
+                    action_text, talents, f"{scenario.get('title', '')} {scenario.get('opening_scene', '')}"
+                )
+            dice = roll_d20(talent_match, current_stats, intervention)
             prompt = build_turn_prompt(
                 narrator, scenario, talents, history_path, action_text,
                 turn_index, max_turns, current_stats, dice, talent_match, force_finale,
@@ -1931,6 +2100,25 @@ class ButterflyHandler(BaseHTTPRequestHandler):
                 "score": fallback["score"],
             }
             self._send_json(200, {"ok": True, "mode": mode, "is_real_ai": True, "ending": ending})
+            return
+
+        if parsed.path == "/api/reroll_dm":
+            narrator_id = str(body.get("narrator_id", "laplace")).strip()
+            if narrator_id not in NARRATORS_BY_ID:
+                narrator_id = "laplace"
+            tier = str(body.get("tier", "twist")).strip()
+            if tier not in ("crit_success", "success", "twist", "backfire"):
+                tier = "twist"
+            res = reroll_dm_comment(
+                narrator_id,
+                tier,
+                str(body.get("formula", "D20")),
+                str(body.get("label", "命运已定")),
+                str(body.get("node_title", "未知转折"))[:20],
+                str(body.get("talent_name", ""))[:20],
+                str(body.get("prev_comment", "")),
+            )
+            self._send_json(200, res)
             return
 
         self._send_json(404, {"ok": False, "error": "接口不存在"})

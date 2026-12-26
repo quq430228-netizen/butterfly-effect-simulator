@@ -41,15 +41,20 @@
     narrators: [],
     talentsPool: [],
     scenarios: [],
+    endingsCatalog: [],
     selectedScenario: null,
     draftTalents: [],
     lockedSlots: [false, false, false],
     rerollsLeft: 3,
     phase: "draft", // draft | play
+    theaterView: "stage", // stage | chronicle
+    openingCollapsed: false,
+    interventions: { reroll: 1, force_talent: 1, chaos_boost: 1 },
+    armedIntervention: "none", // none | force_talent | chaos_boost
     isBusy: false,
     soundOn: true,
     apiConfig: { provider: "openai_compat", base_url: "https://api.deepseek.com/v1", model: "deepseek-chat", api_key: "" },
-    profile: { totalTurns: 0, endingsCount: 0, unlocked: [] },
+    profile: { totalTurns: 0, endingsCount: 0, unlocked: [], unlockedEndings: [] },
     archives: [],
     // Causal Tree State
     nodesById: {},
@@ -478,12 +483,16 @@
       const mx = (e.x1 + e.x2) / 2;
       const d = `M ${e.x1} ${e.y1} C ${mx} ${e.y1}, ${mx} ${e.y2}, ${e.x2} ${e.y2}`;
       const isActive = activeSet.has(e.from) && activeSet.has(e.to);
+      if (isActive) {
+        edgesHtml += `<path class="edge-glow" d="${d}" />`;
+      }
       edgesHtml += `<path class="edge-path${isActive ? " active-line" : ""}" d="${d}" />`;
       if (isActive && !reducedMotion()) {
         edgesHtml += `<path class="edge-flow" d="${d}" />`;
       }
     }
     edgesLayer.innerHTML = edgesHtml;
+    renderBranchStrip();
 
     let nodesHtml = "";
     for (const item of layout.nodes) {
@@ -569,10 +578,42 @@
     $("sideScenarioDesc").textContent = sc.opening_scene;
   }
 
+  function renderBranchStrip() {
+    const strip = $("branchStrip");
+    if (!strip) return;
+    const leaves = Object.values(state.nodesById).filter((n) => !n.children.length);
+    if (leaves.length <= 1) {
+      strip.classList.add("hidden");
+      strip.innerHTML = "";
+      return;
+    }
+    strip.classList.remove("hidden");
+    const activeSet = getActivePathSet(state.currentNodeId);
+    strip.innerHTML = leaves.map((leaf) => {
+      const isCur = activeSet.has(leaf.id);
+      const tag = leaf.isFinale ? `${leaf.ending?.rank || "END"}终局` : `第${leaf.turnIndex}幕`;
+      return `<button type="button" class="br-pill${isCur ? " active" : ""}" data-branch-leaf="${esc(leaf.id)}">${esc(leaf.branchLabel)} · ${esc(tag)}</button>`;
+    }).join("");
+    strip.querySelectorAll("[data-branch-leaf]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const lid = btn.getAttribute("data-branch-leaf");
+        const target = state.nodesById[lid];
+        if (!target) return;
+        state.currentNodeId = target.id;
+        state.selectedNodeId = target.id;
+        renderNodeInTheater(target, false);
+        renderTree();
+        focusNode(target.id);
+        sfx.talentLock();
+      });
+    });
+  }
+
   function renderEquippedTalents() {
     const list = $("equippedTalentsList");
     list.innerHTML = state.draftTalents.map((t) => {
       const res = t.id && t.id === state.lastTriggeredTalentId;
+      const kws = (t.keywords || []).slice(0, 3).map((k) => `<span>${esc(k)}</span>`).join("");
       return `
         <div class="eq-talent rarity-${esc(t.rarity)}${res ? " resonated" : ""}">
           <div class="eq-icon">${talentIconSvg(t.category, t.rarity)}</div>
@@ -582,6 +623,7 @@
               <span class="rarity-pill ${esc(t.rarity)}">${esc(t.rarity)}</span>
             </div>
             <div class="eq-desc">${esc(t.desc)}</div>
+            ${kws ? `<div class="eq-kws">${kws}</div>` : ""}
           </div>
         </div>`;
     }).join("");
@@ -668,9 +710,11 @@
             <span class="rarity-pill ${esc(t.rarity)}">${esc(t.rarity)}</span>
             <span class="t-lock-chip">${locked ? "已锁定" : "点此锁定"}</span>
           </div>
+          <div class="card-icon-wrap"></div>
           <div class="t-card-icon">${talentIconSvg(t.category, t.rarity)}</div>
           <div class="t-card-name">${esc(t.name)}</div>
           <div class="t-card-desc">${esc(t.desc)}</div>
+          <div class="kw-row">${(t.keywords || []).slice(0, 4).map((k) => `<span class="kw-chip">${esc(k)}</span>`).join("")}</div>
           <div class="t-card-bonus">共鸣检定 +${t.dice_bonus || 3}${t.rarity === "CURSE" ? " · 双刃剑" : ""}</div>
         </button>`;
     }).join("");
@@ -722,15 +766,107 @@
     $("actionCharCount").textContent = `${$("actionInput").value.length} / 240`;
   }
 
+  function renderInterventions() {
+    const cur = state.nodesById[state.currentNodeId];
+    $("cntReroll").textContent = String(state.interventions.reroll);
+    $("cntForce").textContent = String(state.interventions.force_talent);
+    $("cntChaos").textContent = String(state.interventions.chaos_boost);
+    $("btnIntvReroll").disabled = state.interventions.reroll <= 0 || !cur || cur.depth < 1 || state.isBusy;
+    $("btnIntvForce").disabled = state.interventions.force_talent <= 0 || !cur || cur.isFinale;
+    $("btnIntvChaos").disabled = state.interventions.chaos_boost <= 0 || !cur || cur.isFinale;
+    $("btnIntvForce").classList.toggle("armed", state.armedIntervention === "force_talent");
+    $("btnIntvChaos").classList.toggle("armed-chaos", state.armedIntervention === "chaos_boost");
+  }
+
+  function renderChronicle() {
+    const path = getActivePath(state.currentNodeId);
+    const list = $("chronicleList");
+    if (!path.length) {
+      list.innerHTML = "";
+      return;
+    }
+    list.innerHTML = path.map((n) => {
+      if (n.depth === 0) {
+        return `<div class="chron-card"><div class="chron-top"><strong>ORIGIN · ${esc(n.nodeTitle)}</strong><span>初始事件</span></div><p>${esc(state.selectedScenario?.opening_scene || "")}</p></div>`;
+      }
+      const storm = n.butterflyChain?.[2]?.text || n.headline || "";
+      return `<div class="chron-card"><div class="chron-top"><strong>第 ${n.turnIndex} 幕 · ${esc(n.nodeTitle)}</strong><span>${esc(n.dice?.formula || "")}</span></div><p><b>操作：</b>${esc(n.actionText)}<br/><b>风暴：</b>${esc(storm)}</p></div>`;
+    }).join("");
+  }
+
+  function syncTheaterView() {
+    const isChron = state.theaterView === "chronicle";
+    $("btnViewStage").classList.toggle("active", !isChron);
+    $("btnViewStage").setAttribute("aria-selected", String(!isChron));
+    $("btnViewChronicle").classList.toggle("active", isChron);
+    $("btnViewChronicle").setAttribute("aria-selected", String(isChron));
+    $("chronicleView").classList.toggle("hidden", !isChron);
+    if (isChron) {
+      $("diceStage").classList.add("hidden");
+      $("dominoStack").classList.add("hidden");
+      $("headlineBar").classList.add("hidden");
+      $("dmBox").classList.add("hidden");
+      renderChronicle();
+    } else {
+      const cur = state.nodesById[state.currentNodeId];
+      if (cur && cur.depth >= 1) {
+        $("diceStage").classList.remove("hidden");
+        $("dominoStack").classList.remove("hidden");
+        $("headlineBar").classList.remove("hidden");
+        $("dmBox").classList.remove("hidden");
+      }
+    }
+  }
+
+  function renderCodex(tab = "talents") {
+    document.querySelectorAll("[data-codex-tab]").forEach((b) => b.classList.toggle("active", b.getAttribute("data-codex-tab") === tab));
+    const endUnlocked = new Set(state.profile.unlockedEndings || []);
+    $("codexEndCount").textContent = String(endUnlocked.size);
+    $("codexBadgeCount").textContent = String(state.profile.unlocked.length);
+    const grid = $("codexContent");
+
+    if (tab === "talents") {
+      grid.innerHTML = state.talentsPool.map((t) => `
+        <div class="codex-card unlocked">
+          <div class="codex-card-top"><h4>${esc(t.name)}</h4><span class="rarity-pill ${esc(t.rarity)}">${esc(t.rarity)}</span></div>
+          <p>${esc(t.desc)}</p>
+        </div>`).join("");
+    } else if (tab === "endings") {
+      grid.innerHTML = state.endingsCatalog.map((e) => {
+        const ok = endUnlocked.has(e.id);
+        return `
+          <div class="codex-card ${ok ? "unlocked" : "locked"}">
+            <div class="codex-card-top"><h4>${ok ? esc(e.title) : "？？？ 未解锁结局"}</h4><span class="rarity-pill ${ok ? "SSR" : "R"}">${ok ? "已收集" : "未达成"}</span></div>
+            <p>${ok ? "已记录至你的世界线图鉴！" : `线索：${esc(e.unlock_hint)}`}</p>
+          </div>`;
+      }).join("");
+    } else {
+      grid.innerHTML = ACHIEVEMENTS.map((a) => {
+        const ok = state.profile.unlocked.includes(a.id);
+        return `
+          <div class="codex-card ${ok ? "unlocked" : "locked"}">
+            <div class="codex-card-top"><h4>${ok ? "★ " : ""}${esc(a.label)}</h4><span class="rarity-pill ${ok ? "SSR" : "R"}">${ok ? "已点亮" : "未解锁"}</span></div>
+            <p>${ok ? "你已达成此观测者成就。" : "继续探索推演、触发天赋或分叉平行世界线即可解锁。"}</p>
+          </div>`;
+      }).join("");
+    }
+  }
+
   function renderNodeInTheater(node, animate = false) {
     if (!node) return;
     $("turnChip").textContent = `第 ${node.turnIndex} / ${state.maxTurns} 幕`;
     $("lineChip").textContent = node.branchLabel;
     $("hudBranchText").textContent = `${node.branchLabel} · 节点 ${Object.keys(state.nodesById).length}`;
     $("theaterOpeningText").textContent = state.selectedScenario?.opening_scene || "";
+    $("theaterOpeningSummary").textContent = state.selectedScenario?.title || "";
+    state.openingCollapsed = node.depth >= 1;
+    $("theaterOpeningCard").classList.toggle("collapsed", state.openingCollapsed);
+    $("theaterOpeningCaret").textContent = state.openingCollapsed ? "展开" : "收起";
+    $("btnToggleOpening").setAttribute("aria-expanded", String(!state.openingCollapsed));
     $("btnForceSettle").disabled = node.turnIndex < 1 || node.isFinale;
     syncModeBadge(node.isRealAi, node.mode);
     renderGauges(node.stats, node.statDeltas, node.amplification);
+    renderInterventions();
 
     const nar = state.narrators.find((x) => x.id === state.narratorId) || state.narrators[0];
     if (nar) {
@@ -788,12 +924,18 @@
     $("actionInput").disabled = !!node.isFinale;
     renderSuggestions(node.suggestedActions);
     renderInspector(node);
+    renderInterventions();
+    if (state.theaterView === "chronicle") syncTheaterView();
   }
 
   function startSimulation() {
     if (!state.selectedScenario) return;
     hideAlert();
     state.phase = "play";
+    state.theaterView = "stage";
+    state.interventions = { reroll: 1, force_talent: 1, chaos_boost: 1 };
+    state.armedIntervention = "none";
+    state.maxTurns = 5;
     $("draftStage").classList.add("hidden");
     $("playStage").classList.remove("hidden");
     createRootNode(state.selectedScenario);
@@ -879,6 +1021,7 @@
       summary: (n.butterflyChain?.[2]?.text || n.headline || "").slice(0, 90),
     }));
 
+    const usedIntervention = state.armedIntervention;
     const payload = {
       mode: state.mode,
       narrator_id: state.narratorId,
@@ -889,6 +1032,8 @@
       turn_index: curNode.turnIndex + 1,
       max_turns: state.maxTurns,
       current_stats: curNode.stats,
+      intervention: usedIntervention,
+      forced_talent_id: usedIntervention === "force_talent" ? (state.draftTalents[0]?.id || "") : "",
       api_config: state.mode === "api" ? state.apiConfig : undefined,
     };
 
@@ -957,8 +1102,18 @@
       if (data.dice?.base_roll === 20 || data.dice?.tier === "crit_success") unlockAchievement("nat_20", "天命20点");
       if (data.triggered_talent) unlockAchievement("resonator", "天赋共鸣师");
       if (data.stats?.absurdity >= 85) unlockAchievement("chaos_max", "混沌满溢");
+      if (usedIntervention !== "none" && state.interventions[usedIntervention] > 0) {
+        state.interventions[usedIntervention]--;
+      }
+      state.armedIntervention = "none";
       if (data.is_finale) {
         state.profile.endingsCount++;
+        if (data.ending?.ending_id) {
+          state.profile.unlockedEndings = state.profile.unlockedEndings || [];
+          if (!state.profile.unlockedEndings.includes(data.ending.ending_id)) {
+            state.profile.unlockedEndings.push(data.ending.ending_id);
+          }
+        }
         saveJson(STORAGE_PROFILE, state.profile);
         unlockAchievement("survivor", "终局见证者");
       }
@@ -1476,7 +1631,7 @@
     ctx.fillStyle = "#64748b";
     ctx.font = "16px Consolas, monospace";
     ctx.textAlign = "center";
-    ctx.fillText(`Butterfly Effect Simulator v2.0  ·  ${new Date().toLocaleDateString("zh-CN")}`, W / 2, 1348);
+    ctx.fillText(`Butterfly Effect Simulator v2.1  ·  ${new Date().toLocaleDateString("zh-CN")}`, W / 2, 1348);
     ctx.textAlign = "left";
   }
 
@@ -1569,6 +1724,131 @@
       updateActionCharCount();
       $("actionInput").focus();
     });
+    $("btnViewStage").addEventListener("click", () => { state.theaterView = "stage"; syncTheaterView(); });
+    $("btnViewChronicle").addEventListener("click", () => { state.theaterView = "chronicle"; syncTheaterView(); });
+    $("btnToggleOpening").addEventListener("click", () => {
+      state.openingCollapsed = !state.openingCollapsed;
+      $("theaterOpeningCard").classList.toggle("collapsed", state.openingCollapsed);
+      $("theaterOpeningCaret").textContent = state.openingCollapsed ? "展开" : "收起";
+      $("btnToggleOpening").setAttribute("aria-expanded", String(!state.openingCollapsed));
+    });
+    $("btnCopyChronicle").addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(buildReportText());
+        showToast("已复制全幕编年史文本！", "gold");
+      } catch {
+        showToast("剪贴板受限，请手动复制");
+      }
+    });
+    $("btnRerollDm").addEventListener("click", async () => {
+      const cur = state.nodesById[state.currentNodeId];
+      if (!cur || cur.depth < 1) return;
+      try {
+        const resp = await fetch("/api/reroll_dm", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            narrator_id: state.narratorId,
+            tier: cur.dice?.tier || "twist",
+            formula: cur.dice?.formula || "D20",
+            label: cur.dice?.label || "",
+            node_title: cur.nodeTitle,
+            talent_name: cur.triggeredTalent?.name || "",
+            prev_comment: cur.dmComment || "",
+          }),
+        });
+        const data = await resp.json();
+        if (resp.ok && data.ok) {
+          cur.dmComment = data.dm_comment;
+          $("dmCommentText").textContent = data.dm_comment;
+          sfx.talentLock();
+        }
+      } catch {
+        showToast("换句锐评失败，请检查本地服务");
+      }
+    });
+    $("btnExtendSingularity").addEventListener("click", () => {
+      const cur = state.nodesById[state.currentNodeId];
+      if (!cur) return;
+      if (state.maxTurns >= 10) {
+        showToast("已达最大奇点幕数（10 幕）！");
+        return;
+      }
+      state.maxTurns = Math.min(10, Math.max(state.maxTurns, cur.turnIndex) + 1);
+      cur.isFinale = false;
+      cur.nextDilemma = "奇点被强行撕开！世界线继续向未知荒诞维度疯狂狂飙——请继续输入你的下一步骚操作！";
+      if (!cur.suggestedActions?.length) {
+        cur.suggestedActions = [...RANDOM_WILD_ACTIONS.slice(0, 3)];
+      }
+      renderNodeInTheater(cur, false);
+      renderTree();
+      sfx.branchWarp();
+      showToast(`已突破奇点！上限扩展至 ${state.maxTurns} 幕`, "gold");
+      $("actionInput").focus();
+    });
+    $("btnIntvForce").addEventListener("click", () => {
+      if (state.interventions.force_talent <= 0) return;
+      state.armedIntervention = state.armedIntervention === "force_talent" ? "none" : "force_talent";
+      renderInterventions();
+      if (state.armedIntervention === "force_talent") showToast("已待命：下次出手强制觉醒天赋 (+2)", "gold");
+    });
+    $("btnIntvChaos").addEventListener("click", () => {
+      if (state.interventions.chaos_boost <= 0) return;
+      state.armedIntervention = state.armedIntervention === "chaos_boost" ? "none" : "chaos_boost";
+      renderInterventions();
+      if (state.armedIntervention === "chaos_boost") showToast("已待命：下次出手混沌风暴 ×1.6！", "gold");
+    });
+    $("btnIntvReroll").addEventListener("click", async () => {
+      const cur = state.nodesById[state.currentNodeId];
+      if (!cur || cur.depth < 1 || state.interventions.reroll <= 0 || state.isBusy) return;
+      const parent = cur.parentId ? state.nodesById[cur.parentId] : null;
+      if (!parent) return;
+      state.isBusy = true;
+      renderInterventions();
+      try {
+        const path = getActivePath(parent.id).slice(1).map((n) => ({
+          turn_index: n.turnIndex, node_title: n.nodeTitle, action_text: n.actionText,
+          summary: (n.butterflyChain?.[2]?.text || n.headline || "").slice(0, 90),
+        }));
+        const resp = await fetch("/api/act", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            mode: state.mode, narrator_id: state.narratorId, scenario: state.selectedScenario,
+            talents: state.draftTalents, history_path: path, action_text: cur.actionText,
+            turn_index: cur.turnIndex, max_turns: state.maxTurns, current_stats: parent.stats,
+            intervention: "reroll", api_config: state.mode === "api" ? state.apiConfig : undefined,
+          }),
+        });
+        const data = await resp.json();
+        if (!resp.ok || !data.ok) { showAlert(data.error || "改命重投失败"); return; }
+        state.interventions.reroll--;
+        Object.assign(cur, {
+          nodeTitle: data.node_title, dice: data.dice, triggeredTalent: data.triggered_talent,
+          butterflyChain: data.butterfly_chain, headline: data.headline, dmComment: data.dm_comment,
+          statDeltas: data.stat_deltas, stats: data.stats, amplification: data.amplification || cur.amplification,
+          nextDilemma: data.next_dilemma, suggestedActions: data.suggested_actions || [],
+          isFinale: !!data.is_finale, ending: data.ending || null,
+        });
+        renderNodeInTheater(cur, true);
+        renderTree();
+        sfx.critSuccess();
+        showToast(`改命重投成功！${data.dice?.formula || ""}`, "gold");
+      } catch {
+        showAlert("改命重投请求失败，请检查本地服务。");
+      } finally {
+        state.isBusy = false;
+        renderInterventions();
+      }
+    });
+    $("btnOpenCodex").addEventListener("click", () => {
+      renderCodex("talents");
+      openModal("codexModal");
+    });
+    document.querySelectorAll("[data-codex-tab]").forEach((btn) => {
+      btn.addEventListener("click", () => renderCodex(btn.getAttribute("data-codex-tab")));
+    });
+
     $("btnViewEndingInline").addEventListener("click", () => {
       const cur = state.nodesById[state.currentNodeId];
       if (cur?.ending) openFinaleModal(cur);
@@ -1832,6 +2112,7 @@
       state.narrators = data.narrators || [];
       state.talentsPool = data.talents || [];
       state.scenarios = data.scenarios || [];
+      state.endingsCatalog = data.endings_catalog || [];
 
       $("narratorSelect").innerHTML = state.narrators.map((n) =>
         `<option value="${esc(n.id)}">${esc(n.display_name)}</option>`
