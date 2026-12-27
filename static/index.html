@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>蝴蝶效应·荒诞人生模拟器 v2.1 — 量子因果树观测台</title>
+  <title>蝴蝶效应·荒诞人生模拟器 v2.2 — 量子因果树观测台</title>
   <link rel="stylesheet" href="/static/style.css" />
 </head>
 <body>
@@ -46,7 +46,7 @@
       <div class="brand-meta">
         <div class="brand-title-row">
           <span class="brand-title">蝴蝶效应·荒诞人生模拟器</span>
-          <span class="brand-ver">v2.1</span>
+          <span class="brand-ver">v2.2</span>
         </div>
         <span class="brand-sub">QUANTUM BUTTERFLY CAUSAL OBSERVATORY</span>
       </div>
@@ -64,8 +64,8 @@
 
       <div class="mode-switch" role="tablist" aria-label="运行模式">
         <button type="button" class="mode-btn active" role="tab" aria-selected="true" data-mode="offline">本地引擎</button>
-        <button type="button" class="mode-btn" role="tab" aria-selected="false" data-mode="bridge">Edge 免 Key</button>
-        <button type="button" class="mode-btn" role="tab" aria-selected="false" data-mode="api">API 极速</button>
+        <button type="button" class="mode-btn" role="tab" aria-selected="false" data-mode="bridge"><i class="status-dot hidden" id="dotBridge"></i>Edge 免 Key</button>
+        <button type="button" class="mode-btn" role="tab" aria-selected="false" data-mode="api"><i class="status-dot hidden" id="dotApi"></i>API 极速</button>
       </div>
 
       <button type="button" class="hud-btn" id="btnOpenApi" title="配置自定义 API Key（仅存本机浏览器）">
@@ -413,6 +413,7 @@
           <button type="button" class="tool-btn" id="btnZoomIn" aria-label="放大画布" title="放大">+</button>
           <button type="button" class="tool-btn tool-btn-text" id="btnFitTree" title="自适应展示整棵因果树">适配</button>
           <button type="button" class="tool-btn tool-btn-text" id="btnFocusNode" title="聚焦当前节点">聚焦</button>
+          <button type="button" class="tool-btn tool-btn-text tool-btn-svg" id="btnExportSvg" title="将当前因果树导出为高清 SVG 矢量图">SVG</button>
         </div>
       </div>
 
@@ -538,7 +539,10 @@
           <span>API Key</span>
           <input id="apiKeyInput" type="password" placeholder="sk-...（留空则不可使用 API 模式）" autocomplete="off" />
         </label>
-        <div class="bridge-status-card" id="bridgeStatusBox">正在检测 Edge 免 Key 桥接状态…</div>
+        <div class="bridge-status-row">
+          <div class="bridge-status-card" id="bridgeStatusBox">正在检测 Edge 免 Key 桥接状态…</div>
+          <button type="button" class="mini-btn" id="btnRecheckBridge" title="重新检测本地 Edge Gemini 桥接状态">重新检测</button>
+        </div>
       </div>
       <div class="modal-foot">
         <button type="button" class="mini-btn mini-btn-danger" id="btnClearApiKey">清空密钥</button>
@@ -694,6 +698,13 @@
           <button type="button" class="codex-tab active" data-codex-tab="talents">怪诞天赋 (24)</button>
           <button type="button" class="codex-tab" data-codex-tab="endings">荒诞终局 (<span id="codexEndCount">0</span>/12)</button>
           <button type="button" class="codex-tab" data-codex-tab="badges">生涯勋章 (<span id="codexBadgeCount">0</span>/6)</button>
+        </div>
+        <div class="codex-filters" id="codexFilters">
+          <button type="button" class="cf-pill active" data-cf="ALL">全部</button>
+          <button type="button" class="cf-pill" data-cf="SSR">SSR</button>
+          <button type="button" class="cf-pill" data-cf="SR">SR</button>
+          <button type="button" class="cf-pill" data-cf="R">R</button>
+          <button type="button" class="cf-pill" data-cf="CURSE">CURSE</button>
         </div>
         <div class="codex-grid" id="codexContent"></div>
       </div>

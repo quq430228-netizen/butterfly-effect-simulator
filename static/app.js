@@ -7,10 +7,10 @@
   const STORAGE_SOUND = "butterfly_effect_sound_v1";
 
   const GREEK_LINES = ["α", "β", "γ", "δ", "ε", "ζ", "η", "θ", "ι", "κ", "λ", "μ"];
-  const NODE_W = 166;
-  const NODE_H = 82;
-  const COL_GAP = 58;
-  const ROW_GAP = 26;
+  const NODE_W = 178;
+  const NODE_H = 88;
+  const COL_GAP = 56;
+  const ROW_GAP = 28;
 
   const ACHIEVEMENTS = [
     { id: "first_flap", label: "初扇蝶翼" },
@@ -51,6 +51,9 @@
     openingCollapsed: false,
     interventions: { reroll: 1, force_talent: 1, chaos_boost: 1 },
     armedIntervention: "none", // none | force_talent | chaos_boost
+    forcedTalentId: "",
+    codexTab: "talents",
+    codexRarityFilter: "ALL",
     isBusy: false,
     soundOn: true,
     apiConfig: { provider: "openai_compat", base_url: "https://api.deepseek.com/v1", model: "deepseek-chat", api_key: "" },
@@ -258,14 +261,37 @@
     return `<svg viewBox="0 0 24 24" fill="none" aria-hidden="true">${paths[category] || paths.magnet}</svg>`;
   }
 
-  function dmAvatarSvg(id) {
+  function dmAvatarSvg(id, tier = "neutral") {
+    const eyes = (x1, x2, y, col) => {
+      if (tier === "crit_success") {
+        return `<path d="M${x1 - 3} ${y}h6M${x1} ${y - 3}v6M${x2 - 3} ${y}h6M${x2} ${y - 3}v6" stroke="#fde047" stroke-width="1.8" stroke-linecap="round"/>`;
+      }
+      if (tier === "backfire") {
+        return `<circle cx="${x1}" cy="${y}" r="2.7" fill="#fff"/><circle cx="${x1}" cy="${y}" r="1.1" fill="#0f172a"/><circle cx="${x2}" cy="${y}" r="2.7" fill="#fff"/><circle cx="${x2}" cy="${y}" r="1.1" fill="#0f172a"/>`;
+      }
+      return `<circle cx="${x1}" cy="${y}" r="1.7" fill="${col}"/><circle cx="${x2}" cy="${y}" r="1.7" fill="${col}"/>`;
+    };
+    const mouth = (y, col) => {
+      if (tier === "crit_success") return `<path d="M18 ${y - 1}c2 4.5 10 4.5 12 0Z" fill="#fde047" fill-opacity="0.7" stroke="#fde047" stroke-width="1.4"/>`;
+      if (tier === "backfire") return `<ellipse cx="24" cy="${y + 1}" rx="3.4" ry="4" fill="#0f172a" stroke="${col}" stroke-width="1.6"/>`;
+      if (tier === "twist") return `<path d="M19 ${y + 1}q3-2.5 5 0t5-1" stroke="${col}" stroke-width="1.7" stroke-linecap="round" fill="none"/>`;
+      return `<path d="M19 ${y}c2 2.2 8 2.2 10 0" stroke="${col}" stroke-width="1.8" stroke-linecap="round" fill="none"/>`;
+    };
+    const extra = tier === "twist"
+      ? `<path d="M36 11c2 3 3 5 0 6.5s-2-3.5 0-6.5Z" fill="#38bdf8" opacity="0.9"/>`
+      : tier === "backfire"
+      ? `<path d="M37 6l-3 5h3l-2 5" stroke="#fb7185" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>`
+      : tier === "crit_success"
+      ? `<circle cx="9" cy="10" r="1.8" fill="#fde047"/><circle cx="39" cy="9" r="1.6" fill="#67e8f9"/>`
+      : "";
+
     if (id === "old_k") {
-      return `<svg viewBox="0 0 48 48" fill="none"><rect width="48" height="48" fill="#1b140d"/><circle cx="24" cy="22" r="12" fill="#f59e0b" fill-opacity="0.22" stroke="#fbbf24" stroke-width="2"/><path d="M14 14l5-6 5 4 5-4 5 6" stroke="#fde047" stroke-width="2" stroke-linejoin="round"/><circle cx="19.5" cy="22" r="1.8" fill="#fef08a"/><circle cx="28.5" cy="22" r="1.8" fill="#fef08a"/><path d="M18 28c2.5 3 9.5 3 12 0" stroke="#fbbf24" stroke-width="2" stroke-linecap="round"/><path d="M11 44c2-8 24-8 26 0" fill="#78350f" stroke="#f59e0b" stroke-width="1.6"/></svg>`;
+      return `<svg viewBox="0 0 48 48" fill="none"><rect width="48" height="48" fill="#1b140d"/><circle cx="24" cy="22" r="12" fill="#f59e0b" fill-opacity="0.22" stroke="#fbbf24" stroke-width="2"/><path d="M14 14l5-6 5 4 5-4 5 6" stroke="#fde047" stroke-width="2" stroke-linejoin="round"/>${eyes(19.5, 28.5, 22, "#fef08a")}${mouth(28, "#fbbf24")}<path d="M11 44c2-8 24-8 26 0" fill="#78350f" stroke="#f59e0b" stroke-width="1.6"/>${extra}</svg>`;
     }
     if (id === "moira") {
-      return `<svg viewBox="0 0 48 48" fill="none"><rect width="48" height="48" fill="#160d29"/><polygon points="24,4 37,16 11,16" fill="#a855f7" fill-opacity="0.35" stroke="#d8b4fe" stroke-width="1.8"/><circle cx="24" cy="24" r="9.5" fill="#7e22ce" fill-opacity="0.35" stroke="#c084fc" stroke-width="2"/><circle cx="20.5" cy="23.5" r="1.6" fill="#fde047"/><circle cx="27.5" cy="23.5" r="1.6" fill="#fde047"/><path d="M21 29q3 2 6 0" stroke="#e9d5ff" stroke-width="1.8" stroke-linecap="round"/><path d="M11 44c2-9 24-9 26 0" fill="#4c1d95" stroke="#c084fc" stroke-width="1.6"/></svg>`;
+      return `<svg viewBox="0 0 48 48" fill="none"><rect width="48" height="48" fill="#160d29"/><polygon points="24,4 37,16 11,16" fill="#a855f7" fill-opacity="0.35" stroke="#d8b4fe" stroke-width="1.8"/><circle cx="24" cy="24" r="9.5" fill="#7e22ce" fill-opacity="0.35" stroke="#c084fc" stroke-width="2"/>${eyes(20.5, 27.5, 23.5, "#fde047")}${mouth(29, "#e9d5ff")}<path d="M11 44c2-9 24-9 26 0" fill="#4c1d95" stroke="#c084fc" stroke-width="1.6"/>${extra}</svg>`;
     }
-    return `<svg viewBox="0 0 48 48" fill="none"><rect width="48" height="48" fill="#091929"/><circle cx="24" cy="22" r="11" fill="#0891b2" fill-opacity="0.22" stroke="#22d3ee" stroke-width="2"/><rect x="15" y="19" width="18" height="6" rx="3" fill="#0f172a" stroke="#67e8f9" stroke-width="1.6"/><circle cx="20" cy="22" r="1.6" fill="#22d3ee"/><circle cx="28" cy="22" r="1.6" fill="#22d3ee"/><path d="M20 29h8" stroke="#67e8f9" stroke-width="1.8" stroke-linecap="round"/><path d="M12 44c2-8 22-8 24 0" fill="#164e63" stroke="#22d3ee" stroke-width="1.6"/></svg>`;
+    return `<svg viewBox="0 0 48 48" fill="none"><rect width="48" height="48" fill="#091929"/><circle cx="24" cy="22" r="11" fill="#0891b2" fill-opacity="0.22" stroke="#22d3ee" stroke-width="2"/><rect x="15" y="19" width="18" height="6" rx="3" fill="#0f172a" stroke="#67e8f9" stroke-width="1.6"/>${eyes(20, 28, 22, "#22d3ee")}${mouth(29, "#67e8f9")}<path d="M12 44c2-8 22-8 24 0" fill="#164e63" stroke="#22d3ee" stroke-width="1.6"/>${extra}</svg>`;
   }
 
   function endingCrestSvg(type) {
@@ -281,6 +307,23 @@
   // ============================================================
   // Profile & Achievements
   // ============================================================
+  function recordUnlockedEnding(ending) {
+    if (!ending?.ending_id) return;
+    state.profile.unlockedEndings = state.profile.unlockedEndings || [];
+    if (!state.profile.unlockedEndings.includes(ending.ending_id)) {
+      state.profile.unlockedEndings.push(ending.ending_id);
+      saveJson(STORAGE_PROFILE, state.profile);
+      showToast(`图鉴解锁新结局：${ending.ending_title}`, "gold");
+    }
+  }
+
+  function syncStatusDots() {
+    const db = $("dotBridge");
+    const da = $("dotApi");
+    if (db) db.classList.toggle("hidden", !state.bridgeStatus?.connected);
+    if (da) da.classList.toggle("hidden", !state.apiConfig?.api_key);
+  }
+
   function unlockAchievement(id, title) {
     if (state.profile.unlocked.includes(id)) return;
     state.profile.unlocked.push(id);
@@ -436,13 +479,18 @@
     if (!layout.nodes.length) return;
     const vp = $("treeViewport").getBoundingClientRect();
     if (!vp.width || !vp.height) return;
-    const pad = 34;
+    const pad = 24;
     const zx = (vp.width - pad * 2) / layout.width;
     const zy = (vp.height - pad * 2) / layout.height;
-    state.cam.zoom = Math.max(0.45, Math.min(1.0, Math.min(zx, zy)));
+    state.cam.zoom = Math.max(0.42, Math.min(1.0, Math.min(zx, zy)));
     state.cam.x = (vp.width - layout.width * state.cam.zoom) / 2;
     state.cam.y = (vp.height - layout.height * state.cam.zoom) / 2;
     applyCamera();
+  }
+
+  function autoFrameTree(focusId = state.currentNodeId) {
+    if (Object.keys(state.nodesById).length <= 10) fitTree();
+    else focusNode(focusId);
   }
 
   function focusNode(nodeId = state.currentNodeId) {
@@ -503,20 +551,33 @@
       const accent = n.depth === 0 ? "#22d3ee" : n.isFinale ? "#fde047" : tierColor(n.dice?.tier);
       const cls = `tree-node${isAct ? " is-active" : ""}${isSel ? " is-selected" : ""}`;
       const turnTag = n.depth === 0 ? "ORIGIN" : `ACT ${n.turnIndex}`;
-      const diceTag = n.dice ? `D20=${n.dice.total_roll}` : (n.isFinale ? "END" : "START");
-      const talentDot = n.triggeredTalent ? `<circle cx="${NODE_W - 14}" cy="16" r="4" fill="#fde047"><title>触发天赋：${esc(n.triggeredTalent.name)}</title></circle>` : "";
-      const crown = n.isFinale ? `<text x="${NODE_W - 14}" y="70" text-anchor="end" font-size="10" font-weight="800" fill="#fde047">${esc(n.ending?.rank || "END")}</text>` : "";
+      const diceTag = n.dice ? `D20·${n.dice.total_roll}` : (n.isFinale ? "END" : "START");
+      const talentButterfly = n.triggeredTalent
+        ? `<g transform="translate(${NODE_W - 22}, 8)"><title>触发天赋：${esc(n.triggeredTalent.name)}</title><path d="M7 7C5 2 1 1 0 4.5c-.5 2 2 3.5 5 3.5-2 1-3.5 3-2 5 1 1.5 3 .5 4-2.5 1 3 3 4 4 2.5 1.5-2 0-4-2-5 3 0 5.5-1.5 5-3.5C13 1 9 2 7 7Z" fill="#fde047"/></g>`
+        : "";
+      const crown = n.isFinale ? `<text x="${NODE_W - 12}" y="76" text-anchor="end" font-size="10" font-weight="900" fill="#fde047">${esc(n.ending?.rank || "END")}</text>` : "";
       const actLabel = n.depth === 0 ? "初始事件" : trunc(n.actionText, 12);
+      // Top stat delta pill
+      let topDelta = "";
+      if (n.depth > 0 && n.statDeltas) {
+        const pairs = [["荒诞", n.statDeltas.absurdity], ["传奇", n.statDeltas.legend], ["理智", n.statDeltas.sanity], ["气运", n.statDeltas.luck]];
+        pairs.sort((a, b) => Math.abs(b[1] || 0) - Math.abs(a[1] || 0));
+        if (pairs[0][1]) topDelta = `${pairs[0][0]}${pairs[0][1] > 0 ? "+" : ""}${pairs[0][1]}`;
+      }
 
       nodesHtml += `
         <g class="${cls}" data-node-id="${esc(n.id)}" transform="translate(${item.x}, ${item.y})" role="button" tabindex="0" aria-label="第${n.turnIndex}幕：${esc(n.nodeTitle)}">
           <rect class="node-bg" width="${NODE_W}" height="${NODE_H}" rx="10" ry="10" />
           <rect x="0" y="0" width="5" height="${NODE_H}" rx="3" fill="${accent}" />
-          <text x="13" y="19" font-family="Consolas, monospace" font-size="9.5" font-weight="800" fill="${accent}">${turnTag} · ${esc(n.branchLabel.replace("世界线 ", ""))}</text>
-          ${talentDot}
-          <text x="13" y="39" font-size="12" font-weight="800" fill="#f8fafc">${esc(trunc(n.nodeTitle, 11))}</text>
-          <text x="13" y="56" font-size="10" fill="#94a3b8">${esc(actLabel)}</text>
-          <text x="13" y="71" font-family="Consolas, monospace" font-size="9.5" font-weight="700" fill="#cbd5e1">${esc(diceTag)}${isCur ? " · 当前" : ""}</text>
+          <rect x="5" y="1" width="${NODE_W - 6}" height="24" rx="8" fill="rgba(255,255,255,0.035)" />
+          <text x="13" y="17" font-family="Consolas, monospace" font-size="9.5" font-weight="800" fill="${accent}">${turnTag} · ${esc(n.branchLabel.replace("世界线 ", ""))}</text>
+          ${talentButterfly}
+          <text x="13" y="42" font-size="12.2" font-weight="800" fill="#f8fafc">${esc(trunc(n.nodeTitle, 11))}</text>
+          <text x="13" y="59" font-size="10" fill="#94a3b8">${esc(actLabel)}</text>
+          <rect x="13" y="65" width="${diceTag.length * 6.5 + 10}" height="16" rx="4" fill="rgba(15,23,46,0.9)" stroke="${accent}" stroke-opacity="0.55" stroke-width="1"/>
+          <text x="18" y="76" font-family="Consolas, monospace" font-size="9.2" font-weight="800" fill="${accent}">${esc(diceTag)}</text>
+          ${topDelta && !n.isFinale ? `<text x="${NODE_W - 12}" y="76" text-anchor="end" font-family="Consolas, monospace" font-size="9.2" font-weight="700" fill="#cbd5e1">${esc(topDelta)}</text>` : ""}
+          ${isCur && !n.isFinale && !topDelta ? `<text x="${NODE_W - 12}" y="76" text-anchor="end" font-size="9.5" font-weight="700" fill="#fde047">当前</text>` : ""}
           ${crown}
         </g>`;
     }
@@ -603,7 +664,7 @@
         state.selectedNodeId = target.id;
         renderNodeInTheater(target, false);
         renderTree();
-        focusNode(target.id);
+        autoFrameTree(target.id);
         sfx.talentLock();
       });
     });
@@ -611,15 +672,20 @@
 
   function renderEquippedTalents() {
     const list = $("equippedTalentsList");
+    const pickingForce = state.armedIntervention === "force_talent";
+    if (pickingForce && !state.draftTalents.some((t) => t.id === state.forcedTalentId)) {
+      state.forcedTalentId = state.draftTalents[0]?.id || "";
+    }
     list.innerHTML = state.draftTalents.map((t) => {
       const res = t.id && t.id === state.lastTriggeredTalentId;
+      const isForceTarget = pickingForce && t.id === state.forcedTalentId;
       const kws = (t.keywords || []).slice(0, 3).map((k) => `<span>${esc(k)}</span>`).join("");
       return `
-        <div class="eq-talent rarity-${esc(t.rarity)}${res ? " resonated" : ""}">
+        <div class="eq-talent rarity-${esc(t.rarity)}${res ? " resonated" : ""}${pickingForce ? " pickable" : ""}${isForceTarget ? " force-target" : ""}" data-eq-id="${esc(t.id)}" title="${pickingForce ? "点击指定此天赋作为强制觉醒目标" : ""}">
           <div class="eq-icon">${talentIconSvg(t.category, t.rarity)}</div>
           <div class="eq-meta">
             <div class="eq-name-row">
-              <span class="eq-name">${esc(t.name)}</span>
+              <span class="eq-name">${esc(t.name)}${isForceTarget ? '<span class="force-tag">觉醒目标</span>' : ""}</span>
               <span class="rarity-pill ${esc(t.rarity)}">${esc(t.rarity)}</span>
             </div>
             <div class="eq-desc">${esc(t.desc)}</div>
@@ -627,6 +693,16 @@
           </div>
         </div>`;
     }).join("");
+    if (pickingForce) {
+      list.querySelectorAll("[data-eq-id]").forEach((el) => {
+        el.addEventListener("click", () => {
+          state.forcedTalentId = el.getAttribute("data-eq-id") || "";
+          sfx.talentLock();
+          renderEquippedTalents();
+          showToast("已锁定本轮强制觉醒目标天赋！", "gold");
+        });
+      });
+    }
   }
 
   function renderGauges(stats, deltas = null, amp = "1 : 1") {
@@ -710,7 +786,6 @@
             <span class="rarity-pill ${esc(t.rarity)}">${esc(t.rarity)}</span>
             <span class="t-lock-chip">${locked ? "已锁定" : "点此锁定"}</span>
           </div>
-          <div class="card-icon-wrap"></div>
           <div class="t-card-icon">${talentIconSvg(t.category, t.rarity)}</div>
           <div class="t-card-name">${esc(t.name)}</div>
           <div class="t-card-desc">${esc(t.desc)}</div>
@@ -818,18 +893,24 @@
     }
   }
 
-  function renderCodex(tab = "talents") {
+  function renderCodex(tab = state.codexTab || "talents") {
+    state.codexTab = tab;
     document.querySelectorAll("[data-codex-tab]").forEach((b) => b.classList.toggle("active", b.getAttribute("data-codex-tab") === tab));
+    $("codexFilters").classList.toggle("hidden", tab !== "talents");
+    document.querySelectorAll("[data-cf]").forEach((b) => b.classList.toggle("active", b.getAttribute("data-cf") === state.codexRarityFilter));
     const endUnlocked = new Set(state.profile.unlockedEndings || []);
     $("codexEndCount").textContent = String(endUnlocked.size);
     $("codexBadgeCount").textContent = String(state.profile.unlocked.length);
     const grid = $("codexContent");
 
     if (tab === "talents") {
-      grid.innerHTML = state.talentsPool.map((t) => `
+      const f = state.codexRarityFilter;
+      const items = f === "ALL" ? state.talentsPool : state.talentsPool.filter((t) => String(t.rarity).toUpperCase() === f);
+      grid.innerHTML = items.map((t) => `
         <div class="codex-card unlocked">
           <div class="codex-card-top"><h4>${esc(t.name)}</h4><span class="rarity-pill ${esc(t.rarity)}">${esc(t.rarity)}</span></div>
           <p>${esc(t.desc)}</p>
+          <div class="codex-kws">${(t.keywords || []).slice(0, 4).map((k) => `<span>${esc(k)}</span>`).join("")}</div>
         </div>`).join("");
     } else if (tab === "endings") {
       grid.innerHTML = state.endingsCatalog.map((e) => {
@@ -870,7 +951,7 @@
 
     const nar = state.narrators.find((x) => x.id === state.narratorId) || state.narrators[0];
     if (nar) {
-      $("dmAvatarBox").innerHTML = dmAvatarSvg(nar.id);
+      $("dmAvatarBox").innerHTML = dmAvatarSvg(nar.id, node.depth === 0 ? "neutral" : (node.dice?.tier || "neutral"));
       $("dmNameLabel").textContent = nar.display_name;
       $("dmStyleLabel").textContent = nar.style_tag;
     }
@@ -1033,7 +1114,7 @@
       max_turns: state.maxTurns,
       current_stats: curNode.stats,
       intervention: usedIntervention,
-      forced_talent_id: usedIntervention === "force_talent" ? (state.draftTalents[0]?.id || "") : "",
+      forced_talent_id: usedIntervention === "force_talent" ? (state.forcedTalentId || state.draftTalents[0]?.id || "") : "",
       api_config: state.mode === "api" ? state.apiConfig : undefined,
     };
 
@@ -1108,13 +1189,8 @@
       state.armedIntervention = "none";
       if (data.is_finale) {
         state.profile.endingsCount++;
-        if (data.ending?.ending_id) {
-          state.profile.unlockedEndings = state.profile.unlockedEndings || [];
-          if (!state.profile.unlockedEndings.includes(data.ending.ending_id)) {
-            state.profile.unlockedEndings.push(data.ending.ending_id);
-          }
-        }
         saveJson(STORAGE_PROFILE, state.profile);
+        recordUnlockedEnding(data.ending);
         unlockAchievement("survivor", "终局见证者");
       }
       renderProfile();
@@ -1122,10 +1198,7 @@
       // Show theater with D20 spin -> staggered domino reveal
       renderNodeInTheater(newNode, true);
       renderTree();
-      setTimeout(() => {
-        if (Object.keys(state.nodesById).length <= 8) fitTree();
-        else focusNode(newId);
-      }, 80);
+      setTimeout(() => autoFrameTree(newId), 80);
       $("theaterScroll").scrollTop = 0;
 
       playDiceAnimation(data.dice?.total_roll ?? 12, () => {
@@ -1188,6 +1261,7 @@
       cur.suggestedActions = [];
       state.profile.endingsCount++;
       saveJson(STORAGE_PROFILE, state.profile);
+      recordUnlockedEnding(data.ending);
       unlockAchievement("survivor", "终局见证者");
       renderProfile();
       renderNodeInTheater(cur, false);
@@ -1213,7 +1287,7 @@
     const active = state.nodesById[state.currentNodeId];
     renderNodeInTheater(active, false);
     renderTree();
-    focusNode(active.id);
+    autoFrameTree(active.id);
     sfx.branchWarp();
     showToast(`已定位至「${active.nodeTitle}」，下次操作将分叉新平行世界线！`, "gold");
     $("actionInput").focus();
@@ -1225,8 +1299,55 @@
     state.currentNodeId = target.id;
     renderNodeInTheater(target, false);
     renderTree();
-    focusNode(target.id);
+    autoFrameTree(target.id);
     sfx.talentLock();
+  }
+
+  function exportTreeSvg() {
+    const layout = computeTreeLayout();
+    if (!layout.nodes.length) {
+      showToast("请先开启推演生成因果树后再导出 SVG");
+      return;
+    }
+    const pad = 36;
+    const W = Math.round(layout.width + pad * 2);
+    const H = Math.round(layout.height + pad * 2 + 40);
+    const activeSet = getActivePathSet(state.currentNodeId);
+    let inner = `<rect width="${W}" height="${H}" fill="#060a18"/>`;
+    inner += `<text x="${pad}" y="26" fill="#67e8f9" font-family="Consolas, monospace" font-size="14" font-weight="bold">BUTTERFLY EFFECT CAUSAL TREE · ${esc(state.selectedScenario?.title || "")}</text>`;
+    inner += `<g transform="translate(${pad}, ${pad + 18})">`;
+    for (const e of layout.edges) {
+      const isAct = activeSet.has(e.from) && activeSet.has(e.to);
+      const mx = (e.x1 + e.x2) / 2;
+      const d = `M ${e.x1} ${e.y1} C ${mx} ${e.y1}, ${mx} ${e.y2}, ${e.x2} ${e.y2}`;
+      if (isAct) inner += `<path d="${d}" fill="none" stroke="rgba(250,204,21,0.3)" stroke-width="7" stroke-linecap="round"/>`;
+      inner += `<path d="${d}" fill="none" stroke="${isAct ? "#fde047" : "rgba(148,163,184,0.45)"}" stroke-width="${isAct ? 2.6 : 1.8}"/>`;
+    }
+    for (const item of layout.nodes) {
+      const n = item.node;
+      const isAct = activeSet.has(n.id);
+      const accent = n.depth === 0 ? "#22d3ee" : n.isFinale ? "#fde047" : tierColor(n.dice?.tier);
+      const turnTag = n.depth === 0 ? "ORIGIN" : `ACT ${n.turnIndex}`;
+      const diceTag = n.dice ? `D20·${n.dice.total_roll}` : (n.isFinale ? "END" : "START");
+      inner += `<g transform="translate(${item.x}, ${item.y})">`;
+      inner += `<rect width="${NODE_W}" height="${NODE_H}" rx="10" fill="${isAct ? "#162244" : "#0c1224"}" stroke="${isAct ? "#fde047" : accent}" stroke-width="${isAct ? 2.2 : 1.4}"/>`;
+      inner += `<rect x="0" y="0" width="5" height="${NODE_H}" rx="3" fill="${accent}"/>`;
+      inner += `<text x="13" y="18" font-family="Consolas, monospace" font-size="10" font-weight="bold" fill="${accent}">${turnTag} · ${esc(n.branchLabel.replace("世界线 ", ""))}</text>`;
+      inner += `<text x="13" y="42" font-family="Microsoft YaHei, sans-serif" font-size="12.5" font-weight="bold" fill="#f8fafc">${esc(trunc(n.nodeTitle, 11))}</text>`;
+      inner += `<text x="13" y="60" font-family="Microsoft YaHei, sans-serif" font-size="10" fill="#94a3b8">${esc(n.depth === 0 ? "初始事件" : trunc(n.actionText, 12))}</text>`;
+      inner += `<text x="13" y="77" font-family="Consolas, monospace" font-size="9.5" font-weight="bold" fill="${accent}">${esc(diceTag)}</text>`;
+      inner += `</g>`;
+    }
+    inner += `</g>`;
+    const svgDoc = `<?xml version="1.0" encoding="UTF-8"?><svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${inner}</svg>`;
+    const blob = new Blob([svgDoc], { type: "image/svg+xml;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `butterfly-tree-${Date.now()}.svg`;
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast("因果树已导出为高清 SVG 矢量图！", "gold");
   }
 
   // ============================================================
@@ -1448,9 +1569,19 @@
     const isReal = !!cur?.isRealAi;
 
     // Header
+    ctx.strokeStyle = "rgba(253, 224, 71, 0.72)";
+    ctx.lineWidth = 3;
+    [[44, 44, 1, 1], [W - 44, 44, -1, 1], [44, H - 44, 1, -1], [W - 44, H - 44, -1, -1]].forEach(([cx, cy, dx, dy]) => {
+      ctx.beginPath();
+      ctx.moveTo(cx + dx * 28, cy);
+      ctx.lineTo(cx, cy);
+      ctx.lineTo(cx, cy + dy * 28);
+      ctx.stroke();
+    });
+
     ctx.fillStyle = "#67e8f9";
     ctx.font = "bold 20px Consolas, monospace";
-    ctx.fillText("QUANTUM BUTTERFLY CAUSAL OBSERVATORY · v2.0", 64, 86);
+    ctx.fillText("QUANTUM BUTTERFLY CAUSAL OBSERVATORY · v2.2", 64, 86);
 
     ctx.fillStyle = isReal ? "#6ee7b7" : "#cbd5e1";
     ctx.font = "bold 18px sans-serif";
@@ -1573,11 +1704,19 @@
         const x1 = ox + e.x1 * scale, y1 = oy + e.y1 * scale;
         const x2 = ox + e.x2 * scale, y2 = oy + e.y2 * scale;
         const mx = (x1 + x2) / 2;
+        if (isAct) {
+          ctx.beginPath();
+          ctx.moveTo(x1, y1);
+          ctx.bezierCurveTo(mx, y1, mx, y2, x2, y2);
+          ctx.strokeStyle = "rgba(253,224,71,0.28)";
+          ctx.lineWidth = 7;
+          ctx.stroke();
+        }
         ctx.beginPath();
         ctx.moveTo(x1, y1);
         ctx.bezierCurveTo(mx, y1, mx, y2, x2, y2);
         ctx.strokeStyle = isAct ? "#fde047" : "rgba(148,163,184,0.45)";
-        ctx.lineWidth = isAct ? 3.5 : 2;
+        ctx.lineWidth = isAct ? 3.2 : 1.9;
         ctx.stroke();
       }
       // Nodes
@@ -1623,15 +1762,26 @@
     ctx.font = "bold 22px 'Microsoft YaHei UI', sans-serif";
     wrapCanvasText(ctx, end?.final_headline || cur?.headline || "《观测记录》每一只蝴蝶都值得被记住", 92, 1168, W - 184, 30, 2);
 
+    const rawEpi = end?.epilogue || cur?.dmComment || "点击右侧因果树任意节点即可分叉平行世界线，见证完全不同的荒诞人生结局。";
+    const sigSplit = rawEpi.split(/\s*——\s*/);
+    const epiBody = sigSplit[0] || rawEpi;
+    const epiSig = sigSplit.length > 1 ? `—— ${sigSplit.slice(1).join(" · ")}` : "";
     ctx.fillStyle = "#cbd5e1";
     ctx.font = "19px 'Microsoft YaHei UI', sans-serif";
-    wrapCanvasText(ctx, end?.epilogue || cur?.dmComment || "点击右侧因果树任意节点即可分叉平行世界线，见证完全不同的荒诞人生结局。", 92, 1236, W - 184, 28, 3);
+    wrapCanvasText(ctx, epiBody, 92, 1230, W - 184, 28, 3);
+    if (epiSig) {
+      ctx.fillStyle = "#fde68a";
+      ctx.font = "bold 17px 'Microsoft YaHei UI', sans-serif";
+      ctx.textAlign = "right";
+      ctx.fillText(epiSig, W - 92, 1298);
+      ctx.textAlign = "left";
+    }
 
     // Bottom Stamp
     ctx.fillStyle = "#64748b";
     ctx.font = "16px Consolas, monospace";
     ctx.textAlign = "center";
-    ctx.fillText(`Butterfly Effect Simulator v2.1  ·  ${new Date().toLocaleDateString("zh-CN")}`, W / 2, 1348);
+    ctx.fillText(`Butterfly Effect Simulator v2.2  ·  ${new Date().toLocaleDateString("zh-CN")}`, W / 2, 1348);
     ctx.textAlign = "left";
   }
 
@@ -1789,13 +1939,18 @@
     $("btnIntvForce").addEventListener("click", () => {
       if (state.interventions.force_talent <= 0) return;
       state.armedIntervention = state.armedIntervention === "force_talent" ? "none" : "force_talent";
+      if (state.armedIntervention === "force_talent" && !state.forcedTalentId) {
+        state.forcedTalentId = state.draftTalents[0]?.id || "";
+      }
       renderInterventions();
-      if (state.armedIntervention === "force_talent") showToast("已待命：下次出手强制觉醒天赋 (+2)", "gold");
+      renderEquippedTalents();
+      if (state.armedIntervention === "force_talent") showToast("已待命：点击左栏天赋可切换觉醒目标 (+2)", "gold");
     });
     $("btnIntvChaos").addEventListener("click", () => {
       if (state.interventions.chaos_boost <= 0) return;
       state.armedIntervention = state.armedIntervention === "chaos_boost" ? "none" : "chaos_boost";
       renderInterventions();
+      renderEquippedTalents();
       if (state.armedIntervention === "chaos_boost") showToast("已待命：下次出手混沌风暴 ×1.6！", "gold");
     });
     $("btnIntvReroll").addEventListener("click", async () => {
@@ -1842,11 +1997,38 @@
       }
     });
     $("btnOpenCodex").addEventListener("click", () => {
-      renderCodex("talents");
+      renderCodex(state.codexTab || "talents");
       openModal("codexModal");
     });
     document.querySelectorAll("[data-codex-tab]").forEach((btn) => {
       btn.addEventListener("click", () => renderCodex(btn.getAttribute("data-codex-tab")));
+    });
+    document.querySelectorAll("[data-cf]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.codexRarityFilter = btn.getAttribute("data-cf") || "ALL";
+        renderCodex("talents");
+      });
+    });
+    $("btnExportSvg").addEventListener("click", exportTreeSvg);
+    $("btnRecheckBridge").addEventListener("click", async () => {
+      $("bridgeStatusBox").textContent = "正在重新检测本地 Edge Gemini 桥接状态…";
+      try {
+        const resp = await fetch("/api/bridge");
+        const data = await resp.json();
+        if (resp.ok && data.ok && data.bridge) {
+          state.bridgeStatus = data.bridge;
+          $("bridgeStatusBox").textContent = data.bridge.message || "检测完成";
+          syncStatusDots();
+          showToast(data.bridge.connected ? "Edge 桥接已在线！" : "未检测到已登录的 Gemini 标签页");
+        }
+      } catch {
+        $("bridgeStatusBox").textContent = "无法连接本地服务 http://127.0.0.1:8791";
+      }
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        document.querySelectorAll(".modal-backdrop:not(.hidden)").forEach((m) => m.classList.add("hidden"));
+      }
     });
 
     $("btnViewEndingInline").addEventListener("click", () => {
@@ -1961,6 +2143,7 @@
         api_key: $("apiKeyInput").value.trim(),
       };
       saveJson(STORAGE_API, state.apiConfig);
+      syncStatusDots();
       closeModal("apiModal");
       showToast("API 配置已保存至本机浏览器（不写入后端）", "gold");
     });
@@ -1968,6 +2151,7 @@
       state.apiConfig.api_key = "";
       $("apiKeyInput").value = "";
       saveJson(STORAGE_API, state.apiConfig);
+      syncStatusDots();
       showToast("已清空本地保存的 API Key");
     });
 
@@ -2126,6 +2310,7 @@
       renderSideScenario();
       renderGauges(state.selectedScenario?.initial_stats, null, "1 : 1");
       renderTree();
+      syncStatusDots();
     } catch (err) {
       showAlert(`初始化失败：${err.message || "无法连接后端服务 http://127.0.0.1:8791"}`);
     }

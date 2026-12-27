@@ -18,7 +18,7 @@ BRIDGE_HUB_URL = os.environ.get("GEMINI_BRIDGE_HUB_URL", "http://127.0.0.1:18765
 BRIDGE_HUB_SCRIPT = Path(
     r"C:\Users\azhi\.gemini\antigravity\scratch\edge-gemini-bridge\server\bridge_hub.py"
 )
-VERSION = "2.1.0"
+VERSION = "2.2.0"
 DEFAULT_PORT = 8791
 DEFAULT_MAX_TURNS = 5
 
@@ -1957,6 +1957,10 @@ class ButterflyHandler(BaseHTTPRequestHandler):
                     "endings_catalog": public_endings,
                 },
             )
+            return
+
+        if path == "/api/bridge":
+            self._send_json(200, {"ok": True, "bridge": check_bridge_status()})
             return
 
         self._send_json(404, {"ok": False, "error": "接口不存在"})
